@@ -1,0 +1,11 @@
+*
+!pyproject.toml
+!uv.lock
+!api
+!harness
+!workers
+!assets
+!artifacts/library
+!deploy/api
+**/__pycache__
+**/.env*

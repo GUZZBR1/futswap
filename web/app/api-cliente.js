@@ -31,13 +31,24 @@ export async function leCarteiras() {
   return lista.filter(Boolean);
 }
 
-// soma os créditos de todas as compras e deixa em uso uma carteira que ainda tenha saldo
-export async function saldoTotal() {
+// soma as compras e deixa em uso uma carteira com saldo para o que vai ser criado
+export async function saldoTotal(video = false) {
   const validas = await leCarteiras();
   if (!validas.length) return null;
-  const util = validas.find((s) => s.credits > 0 && s.previewsLeft > 0) || validas.find((s) => s.credits > 0);
+  const tem = (s) => s.credits + (video ? 0 : s.photoCredits) > 0;
+  const util = validas.find((s) => tem(s) && s.previewsLeft > 0) || validas.find(tem);
   if (util) localStorage.setItem(CARTEIRA, util.token);
-  return { credits: validas.reduce((t, s) => t + s.credits, 0) };
+  return {
+    credits: validas.reduce((t, s) => t + s.credits + s.photoCredits, 0),
+    assinatura: validas.find((s) => s.subscriptionId)?.token,
+  };
+}
+
+// portal do Stripe: trocar o cartão ou cancelar
+export async function gerenciaAssinatura(token) {
+  const r = await fetch("/api/portal", { method: "POST", body: JSON.stringify({ token }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
+  if (!r.url) throw new Error(r.erro);
+  location.assign(r.url);
 }
 
 const cabecalhos = (token) => ({

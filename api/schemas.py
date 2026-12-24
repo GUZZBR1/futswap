@@ -76,11 +76,24 @@ class WalletIn(CamelModel):
     purchase_id: str = Field(min_length=8, max_length=200)
     credits: int = Field(ge=0, le=100)
     clips: list[str] | None = None  # reações compradas; None libera a biblioteca inteira
+    photo_credits: int = Field(default=0, ge=0, le=100)  # só servem para foto
+
+
+class RenewIn(CamelModel):
+    purchase_id: str = Field(min_length=8, max_length=200)
+    period_id: str = Field(min_length=8, max_length=200)  # id da cobrança; repetida não soma
+    credits: int = Field(ge=0, le=100)
+
+
+class RevokeIn(CamelModel):
+    purchase_id: str = Field(min_length=8, max_length=200)
 
 
 class WalletOut(CamelModel):
     credits: int
+    photo_credits: int = 0
     previews_left: int
+    subscription_id: str | None = None  # permite gerenciar e cancelar
     clips: list[str] | None = None  # ausente = biblioteca inteira
     wallet_token: str | None = None  # só na concessão
 

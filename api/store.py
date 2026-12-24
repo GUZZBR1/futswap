@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS orders (
     charged INTEGER NOT NULL DEFAULT 0,
     stage TEXT NOT NULL DEFAULT 'final',
     preview_path TEXT,
-    preview_report TEXT
+    preview_report TEXT,
+    photo INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,7 +71,12 @@ CREATE TABLE IF NOT EXISTS wallets (
     credits INTEGER NOT NULL,
     previews_left INTEGER NOT NULL,
     created_at TEXT NOT NULL,
-    clips TEXT
+    clips TEXT,
+    photo_credits INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS renewals (
+    id TEXT PRIMARY KEY,
+    purchase_id TEXT NOT NULL
 );
 """
 
@@ -79,9 +85,10 @@ ADDED_COLUMNS = {
     "orders": {
         "wallet_id": "TEXT", "charged": "INTEGER NOT NULL DEFAULT 0",
         "stage": "TEXT NOT NULL DEFAULT 'final'", "preview_path": "TEXT", "preview_report": "TEXT",
+        "photo": "INTEGER NOT NULL DEFAULT 0",
     },
     "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
-    "wallets": {"clips": "TEXT"},
+    "wallets": {"clips": "TEXT", "photo_credits": "INTEGER NOT NULL DEFAULT 0"},
 }
 # Prévias que cada crédito comprado dá direito a gerar. Sem teto, a prévia grátis seria GPU ilimitada.
 PREVIEWS_PER_CREDIT = 3
@@ -137,20 +144,29 @@ def _jobs(db: sqlite3.Connection, order_id: str, stage: str) -> int:
     ).fetchone()[0]
 
 
-def _charge(db: sqlite3.Connection, wallet_id: str | None, stage: str) -> str | None:
-    """Prévia gasta a franquia de prévias; a geração final gasta um crédito. Pedido sem carteira não cobra."""
+def _charge(db: sqlite3.Connection, wallet_id: str | None, stage: str, photo: bool) -> tuple[str | None, int]:
+    """Prévia gasta a franquia; a geração final gasta um crédito. Devolve (recusa, tipo cobrado).
+
+    `credits` vale para foto ou vídeo; `photo_credits` (compra avulsa de foto) só para foto.
+    Tipo cobrado: 0 nada, 1 `credits`, 2 `photo_credits`. Pedido sem carteira não cobra.
+    """
     if wallet_id is None:
-        return None
-    wallet = db.execute("SELECT credits, previews_left FROM wallets WHERE id = ?", (wallet_id,)).fetchone()
-    if wallet is None or wallet["credits"] < 1:
-        return "no_credits"
+        return None, 0
+    wallet = db.execute(
+        "SELECT credits, photo_credits, previews_left FROM wallets WHERE id = ?", (wallet_id,)
+    ).fetchone()
+    if wallet is None or wallet["credits"] + (wallet["photo_credits"] if photo else 0) < 1:
+        return "no_credits", 0
     if stage == "preview":
         if wallet["previews_left"] < 1:
-            return "no_previews"
+            return "no_previews", 0
         db.execute("UPDATE wallets SET previews_left = previews_left - 1 WHERE id = ?", (wallet_id,))
-    else:
-        db.execute("UPDATE wallets SET credits = credits - 1 WHERE id = ?", (wallet_id,))
-    return None
+        return None, 0
+    if photo and wallet["photo_credits"] > 0:
+        db.execute("UPDATE wallets SET photo_credits = photo_credits - 1 WHERE id = ?", (wallet_id,))
+        return None, 2
+    db.execute("UPDATE wallets SET credits = credits - 1 WHERE id = ?", (wallet_id,))
+    return None, 1
 
 
 def _refund(db: sqlite3.Connection, order_id: str) -> None:
@@ -162,7 +178,8 @@ def _refund(db: sqlite3.Connection, order_id: str) -> None:
         db.execute("UPDATE wallets SET previews_left = previews_left + 1 WHERE id = ?", (row["wallet_id"],))
     if not row["charged"]:
         return
-    db.execute("UPDATE wallets SET credits = credits + 1 WHERE id = ?", (row["wallet_id"],))
+    column = "photo_credits" if row["charged"] == 2 else "credits"
+    db.execute(f"UPDATE wallets SET {column} = {column} + 1 WHERE id = ?", (row["wallet_id"],))
     db.execute("UPDATE orders SET charged = 0 WHERE id = ?", (order_id,))
 
 
@@ -232,14 +249,39 @@ class Store:
 
     # Carteiras
 
-    def grant_wallet(self, wallet_id: str, purchase_id: str, credits: int, clips: list[str] | None = None) -> None:
+    def grant_wallet(self, wallet_id: str, purchase_id: str, credits: int, clips: list[str] | None = None,
+                     photo_credits: int = 0) -> None:
         """Uma carteira por compra: repetir a mesma compra não soma créditos."""
         with self.tx() as db:
             db.execute(
-                "INSERT OR IGNORE INTO wallets (id, purchase_id, credits, previews_left, created_at, clips) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (wallet_id, purchase_id, credits, credits * PREVIEWS_PER_CREDIT, now(),
-                 None if clips is None else json.dumps(clips)),
+                "INSERT OR IGNORE INTO wallets (id, purchase_id, credits, photo_credits, previews_left, created_at, "
+                "clips) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (wallet_id, purchase_id, credits, photo_credits, (credits + photo_credits) * PREVIEWS_PER_CREDIT,
+                 now(), None if clips is None else json.dumps(clips)),
+            )
+
+    def renew_wallet(self, purchase_id: str, period_id: str, credits: int) -> bool:
+        """Novo mês da assinatura: o saldo volta à franquia (não acumula), uma vez por cobrança."""
+        with self.tx() as db:
+            if db.execute("SELECT 1 FROM wallets WHERE purchase_id = ?", (purchase_id,)).fetchone() is None:
+                return False
+            added = db.execute(
+                "INSERT OR IGNORE INTO renewals (id, purchase_id) VALUES (?, ?)", (period_id, purchase_id)
+            ).rowcount
+            if added:
+                db.execute(
+                    "UPDATE wallets SET credits = ?, previews_left = ? WHERE purchase_id = ?",
+                    (credits, credits * PREVIEWS_PER_CREDIT, purchase_id),
+                )
+        return True
+
+    def revoke_wallet(self, purchase_id: str) -> None:
+        """Assinatura encerrada: sem saldo e sem biblioteca."""
+        with self.tx() as db:
+            db.execute(
+                "UPDATE wallets SET credits = 0, photo_credits = 0, previews_left = 0, clips = '[]' "
+                "WHERE purchase_id = ?",
+                (purchase_id,),
             )
 
     def get_wallet(self, wallet_id: str) -> dict[str, Any] | None:
@@ -263,10 +305,9 @@ class Store:
             if db.execute("SELECT 1 FROM orders WHERE idempotency_key = ?", (row["idempotency_key"],)).fetchone():
                 return "duplicate"
             stage = row["stage"]
-            reason = _charge(db, row["wallet_id"], stage)
+            reason, charged = _charge(db, row["wallet_id"], stage, bool(row["photo"]))
             if reason:
                 return reason
-            charged = int(row["wallet_id"] is not None and stage == "final")
             _insert(db, "orders", {**row, "charged": charged})
             db.execute("UPDATE uploads SET order_id = ? WHERE id = ?", (row["id"], row["upload_id"]))
             _queue_job(db, row["id"], stage, day)
@@ -287,7 +328,7 @@ class Store:
         """Recoloca na fila um pedido que está em `status`, na etapa dada (None mantém a atual)."""
         with self.tx() as db:
             row = db.execute(
-                "SELECT status, stage, upload_id, wallet_id, charged FROM orders WHERE id = ?", (order_id,)
+                "SELECT status, stage, upload_id, wallet_id, charged, photo FROM orders WHERE id = ?", (order_id,)
             ).fetchone()
             if row is None:
                 return "not_found"
@@ -303,10 +344,9 @@ class Store:
                 return reason
             charged = row["charged"]
             if not charged:
-                reason = _charge(db, row["wallet_id"], stage)
+                reason, charged = _charge(db, row["wallet_id"], stage, bool(row["photo"]))
                 if reason:
                     return reason
-                charged = int(row["wallet_id"] is not None and stage == "final")
             db.execute(
                 "UPDATE orders SET status = 'queued', stage = ?, charged = ?, failure_code = NULL, updated_at = ? "
                 "WHERE id = ?",

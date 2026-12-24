@@ -25,7 +25,7 @@ export async function POST(request) {
   if (podeSimular) {
     // Créditos de graça só no computador de quem desenvolve, nunca num build publicado.
     const local = process.env.NODE_ENV !== "production" && temCreditos;
-    const walletToken = local ? await concedeCreditos(`sim_${crypto.randomUUID()}`, metadata).catch(() => null) : null;
+    const walletToken = local ? await concedeCreditos({ id: `sim_${crypto.randomUUID()}`, metadata }).catch(() => null) : null;
     return Response.json({ simulado: true, walletToken });
   }
   if (!stripe) return Response.json({ erro: "Pagamento não configurado." }, { status: 503 });
@@ -47,6 +47,8 @@ export async function POST(request) {
         ? formatos.map(([f, nome]) => ({ quantity: itens.filter((i) => i.endsWith(`:${f}`)).length, price_data: { currency: "brl", unit_amount: oferta.avulso[f] * 100, product_data: { name: `FutSwap, ${nome.toLowerCase()} avulso` } } })).filter((l) => l.quantity)
         : [{ quantity: 1, price_data: { currency: "brl", unit_amount: oferta.mensal * 100, recurring: { interval: "month" }, product_data: { name: "FutSwap, Passe Livre mensal" } } }],
       metadata,
+      // a renovação e o cancelamento chegam pela assinatura, não pela sessão
+      ...(!itens && { subscription_data: { metadata } }),
     });
     return Response.json({ clientSecret: sessao.client_secret, id: sessao.id });
   } catch (e) {
@@ -62,7 +64,7 @@ export async function GET(request) {
     const s = await stripe.checkout.sessions.retrieve(id);
     const pago = s.payment_status === "paid";
     // Se a API estiver fora, o pagamento continua confirmado; o navegador pede o token de novo depois.
-    const walletToken = pago && temCreditos ? await concedeCreditos(s.id, s.metadata).catch((e) => (console.error(e.message), null)) : null;
+    const walletToken = pago && temCreditos && s.metadata?.linha ? await concedeCreditos(s).catch((e) => (console.error(e.message), null)) : null;
     return Response.json({ pago, status: s.status, walletToken });
   } catch {
     return Response.json({ pago: false }, { status: 404 });

@@ -39,7 +39,9 @@ from api.schemas import (
     OrderCreated,
     OrderIn,
     OrderOut,
+    RenewIn,
     ResultOut,
+    RevokeIn,
     WalletIn,
     WalletOut,
 )
@@ -165,7 +167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             worker.stop()
 
-    app = FastAPI(title="Viral API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Viral API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
     app.state.settings = settings
     app.include_router(router)
@@ -273,6 +275,7 @@ def _clean_photo(data: bytes) -> tuple[bytes, str, int, int]:
 
 @router.post("/uploads", status_code=201)
 def create_upload(request: Request, file: UploadFile = File(...)) -> dict[str, str]:
+    _wallet_id(request)  # só quem comprou grava no disco
     data = _read_limited(file.file, MAX_UPLOAD_BYTES)
     clean, fmt, width, height = _clean_photo(data)
     mime, ext = UPLOAD_FORMATS[fmt]
@@ -293,21 +296,47 @@ def _wallet_id(request: Request) -> str | None:
     return wallet_id
 
 
+def _require_grant_key(request: Request, given: str) -> str:
+    key = request.app.state.settings.grant_key
+    if not key or not hmac.compare_digest(given.encode(), key.encode()):
+        raise HTTPException(403, "Não autorizado.")
+    return key
+
+
+def _wallet_out(wallet: dict[str, Any], token: str | None = None) -> WalletOut:
+    purchase = wallet["purchase_id"]
+    return WalletOut(
+        credits=wallet["credits"], photo_credits=wallet["photo_credits"], previews_left=wallet["previews_left"],
+        clips=wallet["clips"], subscription_id=purchase if purchase.startswith("sub_") else None, wallet_token=token,
+    )
+
+
 @router.post("/wallets", status_code=201, response_model=WalletOut, response_model_exclude_none=True)
 def grant_wallet(body: WalletIn, request: Request, x_grant_key: str = Header(default="")) -> WalletOut:
     """Chamada só pelo servidor do site, depois de confirmar o pagamento."""
-    key = request.app.state.settings.grant_key
-    if not key or not hmac.compare_digest(x_grant_key.encode(), key.encode()):
-        raise HTTPException(403, "Não autorizado.")
+    key = _require_grant_key(request, x_grant_key)
     if any(clip not in library.TEMPLATES for clip in body.clips or []):
         raise HTTPException(422, "Reação desconhecida.")
     # Determinístico: webhook e retorno do pagamento recebem o mesmo token para a mesma compra.
     token = hmac.new(key.encode(), body.purchase_id.encode(), hashlib.sha256).hexdigest()
     store: Store = request.app.state.store
-    store.grant_wallet(_hash_token(token), body.purchase_id, body.credits, body.clips)
-    wallet = store.get_wallet(_hash_token(token))
-    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"], clips=wallet["clips"],
-                     wallet_token=token)
+    store.grant_wallet(_hash_token(token), body.purchase_id, body.credits, body.clips, body.photo_credits)
+    return _wallet_out(store.get_wallet(_hash_token(token)), token)
+
+
+@router.post("/wallets/renew", status_code=204)
+def renew_wallet(body: RenewIn, request: Request, x_grant_key: str = Header(default="")) -> Response:
+    _require_grant_key(request, x_grant_key)
+    if not request.app.state.store.renew_wallet(body.purchase_id, body.period_id, body.credits):
+        raise HTTPException(404, "Compra desconhecida.")
+    return Response(status_code=204)
+
+
+@router.post("/wallets/revoke", status_code=204)
+def revoke_wallet(body: RevokeIn, request: Request, x_grant_key: str = Header(default="")) -> Response:
+    _require_grant_key(request, x_grant_key)
+    request.app.state.store.revoke_wallet(body.purchase_id)
+    return Response(status_code=204)
 
 
 @router.get("/wallets/me", response_model=WalletOut, response_model_exclude_none=True)
@@ -315,8 +344,7 @@ def read_wallet(request: Request) -> WalletOut:
     wallet_id = _wallet_id(request)
     if wallet_id is None:
         raise HTTPException(404, "Créditos desligados neste servidor.")
-    wallet = request.app.state.store.get_wallet(wallet_id)
-    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"], clips=wallet["clips"])
+    return _wallet_out(request.app.state.store.get_wallet(wallet_id))
 
 
 # Pedidos
@@ -419,7 +447,7 @@ def create_order(
             "upload_id": body.upload_id, "terms_version": body.accepted_terms_version,
             "accepted_at": t, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
             "created_at": t, "updated_at": t, "expires_at": later(t),
-            "wallet_id": wallet_id, "stage": stage,
+            "wallet_id": wallet_id, "stage": stage, "photo": int(experience.type != "video"),
         },
         day=t[:10],
         max_daily=settings.max_daily_jobs,

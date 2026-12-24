@@ -1,5 +1,19 @@
 import Stripe from "stripe";
-import { concedeCreditos, temCreditos } from "../../../carteira-servidor";
+import { concedeCreditos, encerraCreditos, renovaCreditos } from "../../../carteira-servidor";
+
+// Eventos que o endpoint precisa receber no Stripe:
+// checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid, customer.subscription.deleted
+async function trata({ type, data: { object } }) {
+  if (type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded") {
+    // sessão sem metadata não foi criada por este site
+    if (object.payment_status === "paid" && object.metadata?.linha) await concedeCreditos(object);
+  } else if (type === "invoice.paid" && object.billing_reason === "subscription_cycle") {
+    const assinatura = object.parent?.subscription_details;
+    if (assinatura?.metadata?.linha) await renovaCreditos(assinatura.subscription, object.id, Number(assinatura.metadata.creditos));
+  } else if (type === "customer.subscription.deleted" && object.metadata?.linha) {
+    await encerraCreditos(object.id);
+  }
+}
 
 export async function POST(request) {
   const chave = process.env.STRIPE_SECRET_KEY;
@@ -11,16 +25,12 @@ export async function POST(request) {
   } catch {
     return new Response("assinatura inválida", { status: 400 });
   }
-  if (["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(evento.type) && evento.data.object.payment_status === "paid") {
-    console.log("pago:", evento.data.object.id);
-    if (temCreditos) {
-      try {
-        await concedeCreditos(evento.data.object.id, evento.data.object.metadata);
-      } catch (e) {
-        console.error(e.message);
-        return new Response("créditos não gravados", { status: 500 }); // o Stripe reenvia
-      }
-    }
+  // Qualquer falha, inclusive falta de configuração, responde 500 para o Stripe reenviar.
+  try {
+    await trata(evento);
+  } catch (e) {
+    console.error(evento.type, evento.id, e.message);
+    return new Response("evento não processado", { status: 500 });
   }
   return Response.json({ recebido: true });
 }

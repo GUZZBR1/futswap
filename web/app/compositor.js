@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
-import { api, arquivo, recuperaCompra, saldoTotal } from "./api-cliente";
+import { api, arquivo, gerenciaAssinatura, recuperaCompra, saldoTotal } from "./api-cliente";
 import { miniatura } from "./config";
 
 const TERMOS = "2026-12-23";
@@ -99,6 +99,7 @@ export default function Compositor({ onSair }) {
 
   const falta = !foto ? "Envie a sua foto no botão ＋." : !aceito ? "Marque a caixa: a foto é sua e você é maior de 18 anos." : "";
   const criar = () => (falta ? setAvisa(true) : executa(async () => {
+    await saldoTotal(atual.type === "video"); // escolhe a carteira certa
     const corpo = new FormData();
     corpo.append("file", foto.arquivo);
     const { uploadId } = await (await api("/uploads", { method: "POST", body: corpo })).json();
@@ -200,6 +201,8 @@ export default function Compositor({ onSair }) {
       )}
 
       {erro && <p className="erro" role="alert">{erro}</p>}
+
+      {saldo?.assinatura && <button className="sair" disabled={ocupado} onClick={() => executa(() => gerenciaAssinatura(saldo.assinatura))}>Gerenciar ou cancelar assinatura</button>}
 
       {process.env.NODE_ENV !== "production" && <button className="sair" onClick={onSair}>Sair do estúdio (só aparece em teste)</button>}
     </motion.section>

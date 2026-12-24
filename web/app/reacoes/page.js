@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MotionConfig, motion } from "motion/react";
 import { capaDe, oferta, reacoes } from "../config";
+import { gerenciaAssinatura } from "../api-cliente";
 import Galeria, { comprarReacao, donaDe, useReacoes } from "../galeria";
 import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "../pecas";
 
@@ -59,6 +60,7 @@ export default function Reacoes() {
             <p className="selo">{minhas === prontos.length ? "Todas as reações liberadas" : `${minhas} ${minhas === 1 ? "reação liberada" : "reações liberadas"}`}</p>
             <h1>Suas reações estão prontas.<span>Baixe e poste onde quiser.</span></h1>
             <Galeria />
+            {carteiras.some((c) => c.subscriptionId) && <button className="sair" onClick={() => gerenciaAssinatura(carteiras.find((c) => c.subscriptionId).token).catch((e) => alert(e.message))}>Gerenciar ou cancelar assinatura</button>}
           </section>
         ) : (<>
         <div className="capa">
