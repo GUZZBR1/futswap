@@ -14,6 +14,9 @@ export const oferta = {
   reacoes: { mensal: 19.9, avulso: 9.9 }, // página /reacoes
 };
 
+// e-mail ou WhatsApp do atendimento, mostrado na política de reembolso. Preencher antes de vender.
+export const contato = "";
+
 export const reais = (v) => `R$${v.toFixed(2).replace(".", ",")}`;
 
 export const clubes = [["flamengo", "Flamengo"], ["corinthians", "Corinthians"], ["palmeiras", "Palmeiras"], ["saopaulo", "São Paulo"], ["santos", "Santos"], ["gremio", "Grêmio"]];
