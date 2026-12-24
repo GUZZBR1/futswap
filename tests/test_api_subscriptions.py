@@ -27,7 +27,7 @@ def test_renewal_resets_balance_once_per_invoice(tmp_path):
 
 def test_revoke_removes_credits_and_library(tmp_path):
     store = _wallet(tmp_path, credits=5)
-    store.revoke_wallet("sub_12345678")
+    store.revoke_wallet("w", "sub_12345678")
     wallet = store.get_wallet("w")
     assert (wallet["credits"], wallet["previews_left"], wallet["clips"]) == (0, 0, [])
     assert store.renew_wallet("sub_12345678", "in_atrasada", 5)
@@ -43,3 +43,12 @@ def test_photo_credit_does_not_buy_video(tmp_path):
         assert _charge(db, "w", "final", photo=False) == ("no_credits", 0)
         assert _charge(db, "w", "final", photo=True) == (None, 2)
     assert store.get_wallet("w")["photo_credits"] == 0
+
+
+def test_refund_before_grant_leaves_wallet_empty(tmp_path):
+    store = Store(tmp_path)
+    store.init()
+    store.revoke_wallet("w", "cs_12345678")
+    store.revoke_wallet("w", "cs_12345678")  # aviso repetido
+    store.grant_wallet("w", "cs_12345678", credits=1)
+    assert store.get_wallet("w")["credits"] == 0

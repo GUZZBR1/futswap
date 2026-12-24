@@ -4,15 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { beneficiosReacoes, capaDe, oferta, reacoes, somaDe } from "../../config";
+import { beneficiosReacoes, capaDe, oferta, reacoes, somaDe, reais } from "../../config";
 import { donaDe, useReacoes } from "../../galeria";
 import Compra from "../../compra";
 import Logo from "../../logo";
 
 const passe = oferta.reacoes.mensal;
 const abas = [
-  { id: "passe", nome: "Passe Reações", resumo: `R$${passe} por mês` },
-  { id: "avulso", nome: "Reação Avulsa", resumo: `R$${oferta.reacoes.avulso} cada vídeo` },
+  { id: "passe", nome: "Passe Reações", resumo: `${reais(passe)} por mês` },
+  { id: "avulso", nome: "Reação Avulsa", resumo: `${reais(oferta.reacoes.avulso)} cada vídeo` },
 ];
 
 export default function PlanosReacoes() {
@@ -96,7 +96,7 @@ export default function PlanosReacoes() {
             <>
               <div className="bloco">
                 <h1>Passe Reações mensal</h1>
-                <p className="preco"><b>R${passe}</b> por mês</p>
+                <p className="preco"><b>{reais(passe)}</b> por mês</p>
                 <p className="ajuda">Todos os vídeos de torcedor para a sua página.</p>
               </div>
               <div className="bloco incluso"><ul>{beneficiosReacoes.map((b) => <li key={b}>{b}</li>)}</ul></div>
@@ -118,7 +118,7 @@ export default function PlanosReacoes() {
               </div>
               {total > passe && (
                 <button type="button" className="subir cromo" onClick={() => setPlano("passe")}>
-                  Sai mais barato: o <b>Passe Reações</b> custa R${passe} por mês e libera as {reacoes.length} reações.
+                  Sai mais barato: o <b>Passe Reações</b> custa {reais(passe)} por mês e libera as {reacoes.length} reações.
                 </button>
               )}
             </div>
@@ -128,9 +128,9 @@ export default function PlanosReacoes() {
           <div className="fecha-compra">
             <div>
               <small>{avulso ? quantas : "Passe Reações"}</small>
-              <b>R${total}{!avulso && <i>/mês</i>}</b>
+              <b>{reais(total)}{!avulso && <i>/mês</i>}</b>
             </div>
-            <button type="button" className="btn-shine" disabled={!prontos.length || (avulso && !itens.length)} onClick={() => setCompra(avulso ? { itens } : {})}>{!avulso ? "Assinar agora" : itens.length ? `Pagar R$${total}` : "Escolha uma ou mais"}</button>
+            <button type="button" className="btn-shine" disabled={!prontos.length || (avulso && !itens.length)} onClick={() => setCompra(avulso ? { itens } : {})}>{!avulso ? "Assinar agora" : itens.length ? `Pagar ${reais(total)}` : "Escolha uma ou mais"}</button>
           </div>
           <p className="garantias">{avulso ? "Pagamento único, sem mensalidade." : "Cobrança mensal. Cancele quando quiser."} Seu cartão não passa pelo nosso servidor.</p>
         </section>

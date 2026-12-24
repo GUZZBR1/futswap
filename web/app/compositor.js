@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { motion } from "motion/react";
 import { api, arquivo, gerenciaAssinatura, recuperaCompra, saldoTotal } from "./api-cliente";
 import { miniatura } from "./config";
+import { CopiaLink } from "./acesso";
 
 const TERMOS = "2026-12-23";
 const PEDIDO = "futswap-pedido"; // pedido em andamento, para sobreviver a um recarregamento
@@ -203,6 +204,8 @@ export default function Compositor({ onSair }) {
       {erro && <p className="erro" role="alert">{erro}</p>}
 
       {saldo?.assinatura && <button className="sair" disabled={ocupado} onClick={() => executa(() => gerenciaAssinatura(saldo.assinatura))}>Gerenciar ou cancelar assinatura</button>}
+
+      <CopiaLink />
 
       {process.env.NODE_ENV !== "production" && <button className="sair" onClick={onSair}>Sair do estúdio (só aparece em teste)</button>}
     </motion.section>

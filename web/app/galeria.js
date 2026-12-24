@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, arquivo, leCarteiras, recuperaCompra } from "./api-cliente";
-import { capaDe, oferta, reacoes } from "./config";
+import { capaDe, oferta, reacoes, reais } from "./config";
 
 export const comprarReacao = (id) => `/reacoes/planos?plano=avulso&clipe=${id}`;
 
@@ -60,7 +60,7 @@ function Cartao({ clipe, pronto, dona, indice }) {
           : <><span className="emoji" aria-hidden="true">{emoji}</span><span className="breve">em breve</span></>}
         <span className="rodape-card">{clipe.title}<small>{clipe.personaName}</small></span>
       </motion.div>
-      {pronto && <figcaption>{dona ? <button className="btn-shine" onClick={baixar}>Baixar vídeo</button> : <a className="btn-shine-light" href={comprarReacao(clipe.id)}>Comprar por R${oferta.reacoes.avulso}</a>}</figcaption>}
+      {pronto && <figcaption>{dona ? <button className="btn-shine" onClick={baixar}>Baixar vídeo</button> : <a className="btn-shine-light" href={comprarReacao(clipe.id)}>Comprar por {reais(oferta.reacoes.avulso)}</a>}</figcaption>}
       {erro && <figcaption className="erro" role="alert">{erro}</figcaption>}
     </motion.figure>
   );

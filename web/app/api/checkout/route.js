@@ -41,11 +41,11 @@ export async function POST(request) {
       integration_identifier: "futswap_landing_qkzmvtra",
       line_items: linha === "reacoes"
         ? [itens
-          ? { quantity: itens.length, price_data: { currency: "brl", unit_amount: oferta.reacoes.avulso * 100, product_data: { name: "FutSwap, reação avulsa" } } }
-          : { quantity: 1, price_data: { currency: "brl", unit_amount: oferta.reacoes.mensal * 100, recurring: { interval: "month" }, product_data: { name: "FutSwap, Passe Reações mensal" } } }]
+          ? { quantity: itens.length, price_data: { currency: "brl", unit_amount: Math.round(oferta.reacoes.avulso * 100), product_data: { name: "FutSwap, reação avulsa" } } }
+          : { quantity: 1, price_data: { currency: "brl", unit_amount: Math.round(oferta.reacoes.mensal * 100), recurring: { interval: "month" }, product_data: { name: "FutSwap, Passe Reações mensal" } } }]
         : itens
-        ? formatos.map(([f, nome]) => ({ quantity: itens.filter((i) => i.endsWith(`:${f}`)).length, price_data: { currency: "brl", unit_amount: oferta.avulso[f] * 100, product_data: { name: `FutSwap, ${nome.toLowerCase()} avulso` } } })).filter((l) => l.quantity)
-        : [{ quantity: 1, price_data: { currency: "brl", unit_amount: oferta.mensal * 100, recurring: { interval: "month" }, product_data: { name: "FutSwap, Passe Livre mensal" } } }],
+        ? formatos.map(([f, nome]) => ({ quantity: itens.filter((i) => i.endsWith(`:${f}`)).length, price_data: { currency: "brl", unit_amount: Math.round(oferta.avulso[f] * 100), product_data: { name: `FutSwap, ${nome.toLowerCase()} avulso` } } })).filter((l) => l.quantity)
+        : [{ quantity: 1, price_data: { currency: "brl", unit_amount: Math.round(oferta.mensal * 100), recurring: { interval: "month" }, product_data: { name: "FutSwap, Passe Livre mensal" } } }],
       metadata,
       // a renovação e o cancelamento chegam pela assinatura, não pela sessão
       ...(!itens && { subscription_data: { metadata } }),

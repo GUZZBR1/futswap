@@ -296,7 +296,7 @@ span:has(>.time){gap:8px}
 
 /* página de reações */
 .rosto{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 25%;border:2px solid var(--color-bg)}
-.rostos{display:flex;justify-content:center}
+.rostos{display:flex;justify-content:center;min-height:44px}
 .rostos a+a{margin-left:-10px}
 .aviso{max-width:560px;margin:20px auto 0;padding:14px 18px;border-radius:16px;border:1px solid #16ad6680;background:var(--color-brand-soft);font-size:14px}
 /* no celular o desfoque sobre as cenas em movimento trava a rolagem */

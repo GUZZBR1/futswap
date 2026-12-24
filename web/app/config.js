@@ -8,10 +8,13 @@ export const oferta = {
   vendidos: 117,
   online: 4, // usado só no demo; fora dele a página conta os visitantes de verdade
   creditos: 5, // por mês no Passe Livre; 1 crédito = 1 foto ou 1 vídeo. No avulso, cada item vale 1 crédito
-  mensal: 29, // preço de exemplo do Passe Livre, por mês
-  avulso: { foto: 19, video: 39 }, // preços de exemplo de uma cena no plano individual
-  reacoes: { mensal: 19, avulso: 9 }, // preços de exemplo da página /reacoes
+  // Preços calculados em docs/precos.md: mudou um valor aqui, o checkout e a página mudam juntos.
+  mensal: 39.9, // Passe Livre, por mês
+  avulso: { foto: 12.9, video: 29.9 }, // uma cena no plano individual
+  reacoes: { mensal: 19.9, avulso: 9.9 }, // página /reacoes
 };
+
+export const reais = (v) => `R$${v.toFixed(2).replace(".", ",")}`;
 
 export const clubes = [["flamengo", "Flamengo"], ["corinthians", "Corinthians"], ["palmeiras", "Palmeiras"], ["saopaulo", "São Paulo"], ["santos", "Santos"], ["gremio", "Grêmio"]];
 export const cenas = [
