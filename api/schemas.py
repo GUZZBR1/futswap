@@ -1,0 +1,99 @@
+"""Modelos públicos da API. JSON em camelCase, igual aos tipos do contrato do frontend."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+
+class CamelModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class Media(CamelModel):
+    url: str
+    mime: str
+    width: int
+    height: int
+    duration_ms: int | None = None
+    poster_url: str | None = None
+    alt: str
+
+
+class PhotoInput(CamelModel):
+    kind: Literal["photo"] = "photo"
+    key: str
+    label: str
+    accepted_mimes: list[str]
+    max_bytes: int
+    min_side: int
+
+
+class TextInput(CamelModel):
+    kind: Literal["text"] = "text"
+    key: str
+    label: str
+    max_length: int
+
+
+class Output(CamelModel):
+    aspect_ratio: Literal["9:16", "4:5", "3:4"]
+    has_audio: bool
+
+
+class Experience(CamelModel):
+    id: str
+    slug: str
+    title: str
+    description: str
+    type: Literal["image", "video", "message"]
+    category: Literal["fotos", "videos", "mensagens", "comemoracoes", "uniformes", "estadios", "momentos"]
+    availability: Literal["available", "coming_soon"]
+    preview: Media | None = None  # o MVP ainda não tem prévia; o campo some da resposta
+    preview_source: Literal["concept", "engine"]
+    inputs: list[PhotoInput | TextInput]
+    output: Output
+
+
+class IntentIn(CamelModel):
+    text: str = Field(max_length=1000)
+
+
+class IntentSuggestion(CamelModel):
+    experience_slug: str
+    prefilled: dict[str, str]
+    note: str | None = None
+
+
+class OrderIn(CamelModel):
+    experience_slug: str
+    inputs: dict[str, str] = Field(default_factory=dict)
+    upload_id: str
+    accepted_terms_version: str
+
+
+class ResultOut(CamelModel):
+    media: Media
+    download_url: str
+    available_until: str
+    ai_generated: Literal[True] = True
+
+
+class FailureOut(CamelModel):
+    code: str
+    can_retry: bool
+
+
+class OrderOut(CamelModel):
+    id: str
+    experience_slug: str
+    status: str
+    created_at: str
+    updated_at: str
+    result: ResultOut | None = None
+    failure: FailureOut | None = None
+
+
+class OrderCreated(CamelModel):
+    order: OrderOut
+    access_token: str | None = None  # ausente em repetição de Idempotency-Key
