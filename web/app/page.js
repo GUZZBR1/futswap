@@ -2,15 +2,14 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { capaDe, catalogo, cenas, clubes, miniatura, oferta } from "./config";
+import { capaDe, catalogo, cenas, clubes, miniatura, oferta, reais } from "./config";
 import Compositor from "./compositor";
-import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
+import Perguntas from "./perguntas";
+import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
 
-// anel no hover: [filete de dentro, anel de fora]
-const cores = { flamengo: ["#000", "#e30613"], corinthians: ["#000", "#fff"], palmeiras: ["#fff", "#006437"], saopaulo: ["#000", "#fe0000"], santos: ["#000", "#fff"], gremio: ["#000", "#0d80bf"] };
 const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
 const CRIAR = "/planos?plano=avulso";
-const chamada = `Criar minha cena · a partir de R$${oferta.avulso.foto}`;
+const chamada = `Criar minha cena · a partir de ${reais(oferta.avulso.foto)}`;
 const src = (id) => `/cenas/${id}.jpg`;
 
 // acesso guardado só neste navegador: é protótipo, não é controle de acesso
@@ -204,9 +203,7 @@ export default function Home() {
 
             <div className="mt-5 flex justify-center">
               <div className="group inline-flex flex-wrap items-center justify-center gap-3 text-[13.5px] leading-snug text-ink-3">
-                <span className="flex shrink-0">
-                  {clubes.map(([id, nome], i) => <a key={id} href={`/planos?plano=avulso&time=${id}`} title={nome} className={`time relative block size-8 rounded-[9px] ${i ? "-ml-3 group-hover:ml-1.5" : ""}`} style={{ zIndex: 6 - i, background: "#fff", padding: 3, "--c1": cores[id][0], "--c2": cores[id][1] }}><img className="size-full object-contain" alt={nome} src={`/clubes/${id}.png`} /></a>)}
-                </span>
+                <Escudos />
                 <span>Seu jogador. Seu time. Sua imaginação.</span>
               </div>
             </div>
@@ -218,7 +215,7 @@ export default function Home() {
                   <Secundario href="#viral">Ver a transformação</Secundario>
                 </div>
                 <Secundario href="#cenas" className="w-full so-grande">Ver exemplos →</Secundario>
-                <a className="link-avulso" href="/planos">Ou assine: {oferta.creditos} fotos ou vídeos por R${oferta.mensal}/mês</a>
+                <a className="link-avulso" href="/planos">Ou assine: {oferta.creditos} fotos ou vídeos por {reais(oferta.mensal)}/mês</a>
               </div>
             </div>
 
@@ -231,7 +228,7 @@ export default function Home() {
 
         <a className="chama-reacoes" href="/reacoes">
           <span className="chama-fotos" aria-hidden="true">{["tonho-gol", "bia-var", "juca-campeao"].map((id) => <img key={id} src={capaDe(id)} alt="" onError={(e) => { e.currentTarget.hidden = true; }} />)}</span>
-          <span><b>Reações prontas por R${oferta.reacoes.avulso}</b><small>Vídeos de torcedor para baixar e postar</small></span>
+          <span><b>Reações prontas por {reais(oferta.reacoes.avulso)}</b><small>Vídeos de torcedor para baixar e postar</small></span>
           <i aria-hidden="true">→</i>
         </a>
 
@@ -283,18 +280,20 @@ export default function Home() {
           <div className="escolha" data-compra="">
             <a className="escolha-cartao destaque-passe" href="/planos">
               <small>Passe Livre</small>
-              <b>R${oferta.mensal}<i> por mês</i></b>
+              <b>{reais(oferta.mensal)}<i> por mês</i></b>
               <p>Assinatura: {oferta.creditos} fotos ou vídeos por mês com o seu time. Cancele quando quiser.</p>
               <span className="btn-shine">Ver o Passe Livre</span>
             </a>
             <a className="escolha-cartao" href="/planos?plano=avulso">
               <small>Lance Avulso</small>
-              <b>R${oferta.avulso.foto}<i> a foto</i></b>
+              <b>{reais(oferta.avulso.foto)}<i> a foto</i></b>
               <p>Pague só uma cena, sem mensalidade. Escolha o time e a cena.</p>
               <span className="btn-shine-light">Escolher cenas</span>
             </a>
           </div>
         </section>
+
+        <Perguntas />
 
         <section className="so-grande px-4 pt-36 pb-10 text-center sm:px-6">
           <Titulo a="Seu próximo viral" b="começa no apito." className="mx-auto max-w-2xl text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[60px]" />

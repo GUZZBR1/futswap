@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { beneficios, catalogo, clubes, exemploDe, formatos, imagemDe, miniatura, oferta, somaDe } from "../config";
+import { beneficios, catalogo, clubes, exemploDe, formatos, imagemDe, miniatura, oferta, somaDe, reais } from "../config";
 import Compra from "../compra";
 import Logo from "../logo";
 
 const passe = oferta.mensal;
 const abas = [
-  { id: "passe", nome: "Passe Livre", resumo: `R$${passe} por mês`, detalhe: `${oferta.creditos} fotos ou vídeos` },
-  { id: "avulso", nome: "Lance Avulso", resumo: `a partir de R$${oferta.avulso.foto}`, detalhe: "pague só uma cena" },
+  { id: "passe", nome: "Passe Livre", resumo: `${reais(passe)} por mês`, detalhe: `${oferta.creditos} fotos ou vídeos` },
+  { id: "avulso", nome: "Lance Avulso", resumo: `a partir de ${reais(oferta.avulso.foto)}`, detalhe: "pague só uma cena" },
 ];
 
 // o que dá para levar de cada cena
@@ -105,7 +105,7 @@ export default function Planos() {
     : etapa === 1 ? { texto: "Continuar", ok: true, ir: 2 }
     : !marcadas.length ? { texto: "Escolha uma ou mais cenas" }
     : etapa === 2 ? { texto: "Continuar", ok: true, ir: 3 }
-    : completo ? { texto: `Pagar R$${total}`, ok: true } : { texto: "Escolha foto ou vídeo" };
+    : completo ? { texto: `Pagar ${reais(total)}`, ok: true } : { texto: "Escolha foto ou vídeo" };
   const comprar = () => setCompra(avulso ? { itens } : { time });
   const fechar = useCallback(() => setCompra(null), []);
   // o Next guarda esta página ao sair: sem limpar, o pagamento reabriria na volta
@@ -160,7 +160,7 @@ export default function Planos() {
           {!avulso && (
             <div className="bloco">
               <h1>Passe Livre mensal</h1>
-              <p className="preco"><b>R${passe}</b> por mês</p>
+              <p className="preco"><b>{reais(passe)}</b> por mês</p>
               <p className="ajuda">Assinatura: {oferta.creditos} fotos ou vídeos por mês com o seu time.</p>
             </div>
           )}
@@ -201,7 +201,7 @@ export default function Planos() {
                           <div className="opcoes" role="radiogroup" aria-label={nome}>
                             {opcoes.map(([n, f]) => (
                               <button key={n} type="button" role="radio" aria-checked={escolhas[id].join() === f.join()} onClick={() => leva(id, f)}>
-                                <span>{n}</span><b>R${f.reduce((t, x) => t + oferta.avulso[x], 0)}</b>
+                                <span>{n}</span><b>{reais(f.reduce((t, x) => t + oferta.avulso[x], 0))}</b>
                               </button>
                             ))}
                           </div>
@@ -216,7 +216,7 @@ export default function Planos() {
 
               {etapa === 3 && total > passe && itens.length <= oferta.creditos && (
                 <button type="button" className="subir cromo" onClick={() => setPlano("passe")}>
-                  Sai mais barato: o <b>Passe Livre</b> custa R${passe} por mês e dá {oferta.creditos} fotos ou vídeos com o {clube}.
+                  Sai mais barato: o <b>Passe Livre</b> custa {reais(passe)} por mês e dá {oferta.creditos} fotos ou vídeos com o {clube}.
                 </button>
               )}
             </>
@@ -225,7 +225,7 @@ export default function Planos() {
           <div className="fecha-compra">
             <div>
               <small>{!avulso ? `Passe Livre${clube ? ` · ${clube}` : ""}` : quantas}</small>
-              <b>R${total}{!avulso && <i>/mês</i>}</b>
+              <b>{reais(total)}{!avulso && <i>/mês</i>}</b>
             </div>
             <button type="button" className="btn-shine" disabled={!botao.ok} onClick={() => (botao.ir ? setEtapa(botao.ir) : comprar())}>{botao.texto}</button>
           </div>

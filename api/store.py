@@ -278,9 +278,15 @@ class Store:
                 )
         return True
 
-    def revoke_wallet(self, purchase_id: str) -> None:
-        """Assinatura encerrada: sem saldo e sem biblioteca."""
+    def revoke_wallet(self, wallet_id: str, purchase_id: str) -> None:
+        """Assinatura encerrada, reembolso ou contestação: sem saldo e sem biblioteca."""
         with self.tx() as db:
+            # o aviso pode chegar antes da concessão: a carteira já nasce zerada e a concessão não a substitui
+            db.execute(
+                "INSERT OR IGNORE INTO wallets (id, purchase_id, credits, previews_left, created_at, clips) "
+                "VALUES (?, ?, 0, 0, ?, '[]')",
+                (wallet_id, purchase_id, now()),
+            )
             db.execute(
                 "UPDATE wallets SET credits = 0, photo_credits = 0, previews_left = 0, clips = '[]' "
                 "WHERE purchase_id = ?",

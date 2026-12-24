@@ -1,6 +1,7 @@
 export const metadata = {
-  title: "FutSwap Reações: vídeos de torcedor prontos para postar",
-  description: "Reações de torcedores fictícios, geradas por IA, para a sua página de futebol.",
+  title: "Vídeos de torcedor reagindo, prontos para baixar | FutSwap",
+  description: "Vídeos verticais de reação de torcedores fictícios, gerados por IA: gol, VAR, rebaixamento e título. Para sua página de futebol.",
+  alternates: { canonical: "/reacoes" },
 };
 
 export default function Layout({ children }) {

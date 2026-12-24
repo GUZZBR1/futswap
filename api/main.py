@@ -303,6 +303,11 @@ def _require_grant_key(request: Request, given: str) -> str:
     return key
 
 
+def _purchase_token(key: str, purchase_id: str) -> str:
+    """Determinístico: webhook e retorno do pagamento recebem o mesmo token para a mesma compra."""
+    return hmac.new(key.encode(), purchase_id.encode(), hashlib.sha256).hexdigest()
+
+
 def _wallet_out(wallet: dict[str, Any], token: str | None = None) -> WalletOut:
     purchase = wallet["purchase_id"]
     return WalletOut(
@@ -317,8 +322,7 @@ def grant_wallet(body: WalletIn, request: Request, x_grant_key: str = Header(def
     key = _require_grant_key(request, x_grant_key)
     if any(clip not in library.TEMPLATES for clip in body.clips or []):
         raise HTTPException(422, "Reação desconhecida.")
-    # Determinístico: webhook e retorno do pagamento recebem o mesmo token para a mesma compra.
-    token = hmac.new(key.encode(), body.purchase_id.encode(), hashlib.sha256).hexdigest()
+    token = _purchase_token(key, body.purchase_id)
     store: Store = request.app.state.store
     store.grant_wallet(_hash_token(token), body.purchase_id, body.credits, body.clips, body.photo_credits)
     return _wallet_out(store.get_wallet(_hash_token(token)), token)
@@ -334,8 +338,9 @@ def renew_wallet(body: RenewIn, request: Request, x_grant_key: str = Header(defa
 
 @router.post("/wallets/revoke", status_code=204)
 def revoke_wallet(body: RevokeIn, request: Request, x_grant_key: str = Header(default="")) -> Response:
-    _require_grant_key(request, x_grant_key)
-    request.app.state.store.revoke_wallet(body.purchase_id)
+    key = _require_grant_key(request, x_grant_key)
+    token = _purchase_token(key, body.purchase_id)
+    request.app.state.store.revoke_wallet(_hash_token(token), body.purchase_id)
     return Response(status_code=204)
 
 

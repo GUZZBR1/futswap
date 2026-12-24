@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { loadStripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import { COMPRA, guardaCarteira } from "./api-cliente";
-import { clubes, imagemDe, miniatura, nomeDe, precoDe, somaDe } from "./config";
+import { clubes, imagemDe, miniatura, nomeDe, precoDe, somaDe, reais } from "./config";
 
 const chavePublica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 let stripePromise;
@@ -119,10 +119,10 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
                   <div key={i}>
                     {i && <img src={miniatura(imagemDe(i))} alt="" />}
                     <span>{nome}<small>{t}</small></span>
-                    {itens && <b>R${precoDe(i)}</b>}
+                    {itens && <b>{reais(precoDe(i))}</b>}
                   </div>
                 ))}
-                <p><span>{itens ? "Total, uma vez" : "Cobrado todo mês"}</span><b>R${preco}{!itens && <i>/mês</i>}</b></p>
+                <p><span>{itens ? "Total, uma vez" : "Cobrado todo mês"}</span><b>{reais(preco)}{!itens && <i>/mês</i>}</b></p>
               </div>
             )}
             {passo === "erro" && (

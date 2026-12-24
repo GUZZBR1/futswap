@@ -44,6 +44,21 @@ export async function saldoTotal(video = false) {
   };
 }
 
+// Sem login: o link leva as compras deste navegador para outro aparelho. Vai no "#", que não chega ao servidor.
+export async function copiaLinkDeAcesso(pagina) {
+  await navigator.clipboard.writeText(`${location.origin}${pagina}#acesso=${carteiras().join(",")}`);
+}
+
+// abre o link de acesso: guarda só os tokens que a API reconhece. Devolve as carteiras aceitas
+export async function recebeLink() {
+  const tokens = location.hash.match(/^#acesso=([a-f0-9,]+)$/)?.[1].split(",").filter((t) => t.length === 64).slice(0, 20) || [];
+  if (!tokens.length) return [];
+  const lidas = await Promise.all(tokens.map((t) => fetch("/v1/wallets/me", { headers: { "X-Wallet-Token": t } }).then((r) => (r.ok ? r.json().then((s) => ({ ...s, token: t })) : null)).catch(() => null)));
+  const aceitas = lidas.filter(Boolean);
+  aceitas.forEach((s) => guardaCarteira(s.token));
+  return aceitas;
+}
+
 // portal do Stripe: trocar o cartão ou cancelar
 export async function gerenciaAssinatura(token) {
   const r = await fetch("/api/portal", { method: "POST", body: JSON.stringify({ token }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
