@@ -7,7 +7,8 @@ COPY api ./api
 COPY harness ./harness
 COPY workers ./workers
 COPY assets ./assets
-COPY artifacts/library ./artifacts/library
+# os clipes ficam fora do git: só o publicar.sh os traz, e o start.sh os guarda no volume
+COPY artifact[s] ./artifacts
 COPY deploy/api/start.sh /start.sh
 ENV PATH=/app/.venv/bin:$PATH
 EXPOSE 8000

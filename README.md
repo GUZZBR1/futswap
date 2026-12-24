@@ -25,12 +25,23 @@ Modal quando `VIRAL_ENGINE=modal`.
     uv run pytest -q                                   # ffmpeg instalado roda também os testes de vídeo
     cd web && npm run lint && npm test && npm run build
 
-## Publicar, nesta ordem
+## Publicar
 
-1. Workers, quando mudarem: `modal deploy workers/<nome>/app.py`.
-2. Biblioteca de reações em `artifacts/library` (fora do git; gerada por `python -m harness.library`).
-3. API: `cd deploy/api && sh publicar.sh --service api`.
-4. Site: `cd web && vercel deploy --prod`.
+O push na `main` do repositório ligado publica sozinho, e só o que mudou:
+
+| Onde | Publica quando muda | Como está configurado |
+| --- | --- | --- |
+| Vercel (site) | `web/` | Root Directory `web` e Ignored Build Step no projeto |
+| Railway (API) | `api/`, `harness/`, `workers/`, `assets/`, `deploy/api/`, dependências | `railway.json` |
+
+Se a mudança mexer nos dois e o site depender da API, confira a API no ar antes.
+
+À mão, quando precisar:
+
+- Workers: `modal deploy workers/<nome>/app.py` (não tem deploy automático).
+- Biblioteca de reações nova (`artifacts/library`, fora do git, gerada por `python -m harness.library`):
+  `cd deploy/api && sh publicar.sh --service api`. A API guarda uma cópia no volume.
+- Site sem passar pelo git: `vercel deploy --prod` na raiz do repositório.
 
 No webhook da Stripe: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
 `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`.
