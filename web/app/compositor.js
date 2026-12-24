@@ -21,7 +21,6 @@ export default function Compositor({ onSair }) {
   const [escolha, setEscolha] = useState(null);
   const [time, setTime] = useState("flamengo");
   const [foto, setFoto] = useState(null); // { arquivo, url }
-  const [aceito, setAceito] = useState(false);
   const [ouvindo, setOuvindo] = useState(false);
   const [pedido, setPedido] = useState(null); // { id, token }
   const [estado, setEstado] = useState(null); // pedido como a API devolve
@@ -100,7 +99,7 @@ export default function Compositor({ onSair }) {
     atualizaSaldo();
   }
 
-  const falta = !foto ? "Envie a sua foto no campo “Enviar sua foto”." : !aceito ? "Marque a caixa: a foto é sua e você é maior de 18 anos." : "";
+  const falta = !foto ? "Envie a sua foto no campo “Enviar sua foto”." : "";
   const criar = () => (falta ? setAvisa(true) : executa(async () => {
     await saldoTotal(atual.type === "video"); // escolhe a carteira certa
     const corpo = new FormData();
@@ -167,7 +166,6 @@ export default function Compositor({ onSair }) {
             </div>
           </div>
           {avisa && falta && <p className="erro" role="alert">{falta}</p>}
-          <label className="aceite" data-falta={avisa && !aceito}><input type="checkbox" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /> A foto é minha e sou maior de 18 anos.</label>
           <div className="ideias">{ideias.map((i) => <button key={i} className="btn-shine-light" onClick={() => setTexto(i)}>{i}</button>)}</div>
           <p className="rotulo">Seu time</p>
           <div className="times" role="radiogroup" aria-label="Time">
