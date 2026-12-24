@@ -70,4 +70,4 @@ export const nomeDe = (item) => {
 };
 
 export const beneficiosReacoes = [`As ${templates.length} reações liberadas para baixar`, "Baixe quantas vezes quiser", "Vídeos em 9:16, prontos para postar", "Celular e computador"];
-export const beneficios = [`${oferta.creditos} vídeos por mês, você escolhe`, "Prévia antes de animar", "Todas as cenas de futebol", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];
+export const beneficios = [`${oferta.creditos} vídeos por mês, você escolhe`, "Todas as cenas de futebol", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];
