@@ -250,15 +250,9 @@ span:has(>.time){gap:8px}
 .compositor:focus-within,.compositor.ouvindo{border-color:var(--color-brand);box-shadow:0 0 0 4px #16ad6626,0 20px 60px -20px #000}
 .compositor textarea{width:100%;resize:none;background:none;border:0;outline:0;color:var(--color-ink);font:inherit;font-size:18px;padding:6px}
 .acoes{display:flex;align-items:center;gap:8px}
-.envio{position:relative;display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:14px;border-radius:18px;border:2px dashed var(--color-brand);background:var(--color-hover);cursor:pointer}
-.envio b{display:block;font-size:17px}
-.envio small{display:block;font-size:12.5px;color:var(--color-ink-3)}
-.envio img,.envio-icone{width:56px;height:56px;flex:none;border-radius:14px;object-fit:cover}
-.envio-icone{display:grid;place-items:center;font-size:28px;background:var(--color-card)}
-.envio input{position:absolute;width:1px;height:1px;opacity:0}
-.envio:focus-within{outline:2px solid var(--color-brand)}
-.aviso-foto{margin:10px 0;text-align:center;font-size:13.5px;color:var(--color-ink-2)}
 .redondo{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--color-hover);border:1px solid var(--color-line-2);cursor:pointer;overflow:hidden}
+.redondo img{width:100%;height:100%;object-fit:cover}
+.redondo input{position:absolute;width:1px;height:1px;opacity:0}
 .redondo:focus-within{outline:2px solid var(--color-brand)}
 .redondo.ativo{background:var(--color-brand);animation:pulso 1.2s infinite}
 @keyframes pulso{0%{box-shadow:0 0 0 0 #16ad66aa}100%{box-shadow:0 0 0 14px #16ad6600}}
