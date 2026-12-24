@@ -13,13 +13,13 @@ export async function POST(request) {
   }
   if (["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(evento.type) && evento.data.object.payment_status === "paid") {
     console.log("pago:", evento.data.object.id);
-    if (temCreditos) {
-      try {
-        await concedeCreditos(evento.data.object.id);
-      } catch (e) {
-        console.error(e.message);
-        return new Response("créditos não gravados", { status: 500 }); // o Stripe reenvia
-      }
+    // Qualquer falha, inclusive falta de configuração, responde 500 para o Stripe reenviar.
+    try {
+      if (!temCreditos) throw new Error("créditos: VIRAL_API_URL ou VIRAL_GRANT_KEY ausente");
+      await concedeCreditos(evento.data.object.id);
+    } catch (e) {
+      console.error(e.message);
+      return new Response("créditos não gravados", { status: 500 });
     }
   }
   return Response.json({ recebido: true });
