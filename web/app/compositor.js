@@ -107,7 +107,7 @@ export default function Compositor({ onSair }) {
     const r = await api("/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({ experienceSlug: atual.slug, inputs: texto.trim() ? { text: texto.trim() } : {}, uploadId, acceptedTermsVersion: TERMOS }),
+      body: JSON.stringify({ experienceSlug: atual.slug, inputs: texto.trim() ? { text: texto.trim() } : {}, uploadId, acceptedTermsVersion: TERMOS, consent: "photo_is_mine_adult" }),
     });
     const { order, accessToken } = await r.json();
     const novo = { id: order.id, token: accessToken };

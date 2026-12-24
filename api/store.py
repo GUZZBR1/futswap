@@ -17,6 +17,10 @@ from typing import Any
 
 RETENTION = timedelta(hours=24)
 MAX_QUEUE = 20
+# Por carteira, para uma compra só não ocupar a fila, a cota do dia ou o disco de todas as outras.
+MAX_WALLET_IN_FLIGHT = 3
+MAX_WALLET_DAILY = 20
+MAX_PENDING_UPLOADS = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS uploads (
@@ -56,7 +60,8 @@ CREATE TABLE IF NOT EXISTS orders (
     stage TEXT NOT NULL DEFAULT 'final',
     preview_path TEXT,
     preview_report TEXT,
-    photo INTEGER NOT NULL DEFAULT 0
+    photo INTEGER NOT NULL DEFAULT 0,
+    consent TEXT
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -85,7 +90,7 @@ ADDED_COLUMNS = {
     "orders": {
         "wallet_id": "TEXT", "charged": "INTEGER NOT NULL DEFAULT 0",
         "stage": "TEXT NOT NULL DEFAULT 'final'", "preview_path": "TEXT", "preview_report": "TEXT",
-        "photo": "INTEGER NOT NULL DEFAULT 0",
+        "photo": "INTEGER NOT NULL DEFAULT 0", "consent": "TEXT",
     },
     "uploads": {"wallet_id": "TEXT"},
     "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
@@ -115,7 +120,19 @@ def _insert(db: sqlite3.Connection, table: str, row: dict[str, Any]) -> None:
     db.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(row.values()))
 
 
-def _admit(db: sqlite3.Connection, day: str, max_daily: int) -> str | None:
+def _admit(db: sqlite3.Connection, day: str, max_daily: int, wallet_id: str | None) -> str | None:
+    if wallet_id:
+        busy = db.execute(
+            "SELECT COUNT(*) FROM orders WHERE wallet_id = ? AND status IN ('queued', 'processing')", (wallet_id,)
+        ).fetchone()[0]
+        if busy >= MAX_WALLET_IN_FLIGHT:
+            return "wallet_busy"
+        used = db.execute(
+            "SELECT COUNT(*) FROM jobs j JOIN orders o ON o.id = j.order_id WHERE j.day = ? AND o.wallet_id = ?",
+            (day, wallet_id),
+        ).fetchone()[0]
+        if used >= MAX_WALLET_DAILY:
+            return "wallet_daily_limit"
     jobs_today = db.execute("SELECT COUNT(*) FROM jobs WHERE day = ?", (day,)).fetchone()[0]
     if jobs_today >= max_daily:
         return "daily_limit"
@@ -201,6 +218,7 @@ class Store:
         self.results_dir.mkdir(parents=True, exist_ok=True)
         conn = self._connect()
         try:
+            conn.execute("PRAGMA journal_mode=WAL")  # leitura não espera quem está gravando
             conn.executescript(SCHEMA)
             for table, columns in ADDED_COLUMNS.items():
                 existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
@@ -228,6 +246,15 @@ class Store:
         finally:
             conn.close()
 
+    @contextmanager
+    def read(self) -> Iterator[sqlite3.Connection]:
+        """Consulta de um comando só, sem travar a escrita."""
+        conn = self._connect()
+        try:
+            yield conn
+        finally:
+            conn.close()
+
     # Uploads
 
     def add_upload(self, data: bytes, *, mime: str, ext: str, width: int, height: int,
@@ -242,10 +269,17 @@ class Store:
                 "sha256": hashlib.sha256(data).hexdigest(), "created_at": t, "expires_at": later(t),
                 "order_id": None, "wallet_id": wallet_id,
             })
+            extra = db.execute(
+                "SELECT id FROM uploads WHERE wallet_id = ? AND order_id IS NULL "
+                "ORDER BY created_at DESC LIMIT -1 OFFSET ?",
+                (wallet_id, MAX_PENDING_UPLOADS),
+            ).fetchall()
+            paths = [path for old in extra for path in _drop_upload(db, old["id"])]
+        _remove(paths)
         return upload_id
 
     def get_upload(self, upload_id: str) -> dict[str, Any] | None:
-        with self.tx() as db:
+        with self.read() as db:
             row = db.execute("SELECT * FROM uploads WHERE id = ?", (upload_id,)).fetchone()
         return dict(row) if row else None
 
@@ -307,7 +341,7 @@ class Store:
             }
 
     def get_wallet(self, wallet_id: str) -> dict[str, Any] | None:
-        with self.tx() as db:
+        with self.read() as db:
             row = db.execute("SELECT * FROM wallets WHERE id = ?", (wallet_id,)).fetchone()
         return {**row, "clips": json.loads(row["clips"]) if row["clips"] else None} if row else None
 
@@ -321,7 +355,7 @@ class Store:
             ).fetchone()
             if upload is None or upload["order_id"] is not None or upload["expires_at"] <= row["created_at"]:
                 return "upload_unavailable"
-            reason = _admit(db, day, max_daily)
+            reason = _admit(db, day, max_daily, row["wallet_id"])
             if reason:
                 return reason
             if db.execute("SELECT 1 FROM orders WHERE idempotency_key = ?", (row["idempotency_key"],)).fetchone():
@@ -336,12 +370,12 @@ class Store:
         return None
 
     def get_order(self, order_id: str) -> dict[str, Any] | None:
-        with self.tx() as db:
+        with self.read() as db:
             row = db.execute(ORDER_SELECT + "WHERE o.id = ?", (order_id,)).fetchone()
         return dict(row) if row else None
 
     def get_order_by_key(self, key: str) -> dict[str, Any] | None:
-        with self.tx() as db:
+        with self.read() as db:
             row = db.execute(ORDER_SELECT + "WHERE o.idempotency_key = ?", (key,)).fetchone()
         return dict(row) if row else None
 
@@ -362,7 +396,7 @@ class Store:
             photo = db.execute("SELECT expires_at FROM uploads WHERE id = ?", (row["upload_id"],)).fetchone()
             if photo is None or photo["expires_at"] <= now():
                 return "photo_missing"
-            reason = _admit(db, day, max_daily)
+            reason = _admit(db, day, max_daily, row["wallet_id"])
             if reason:
                 return reason
             charged = row["charged"]

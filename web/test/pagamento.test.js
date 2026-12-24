@@ -55,10 +55,19 @@ describe("concessão", () => {
 });
 
 describe("webhook", () => {
-  test("renovação repõe a franquia identificada pela fatura", async () => {
-    const parent = { subscription_details: { subscription: "sub_1", metadata: { linha: "cenas", creditos: "5" } } };
+  const parent = { subscription_details: { subscription: "sub_1", metadata: { linha: "cenas", creditos: "3" } } };
+
+  test("renovação cria a carteira se faltar e repõe a franquia da fatura", async () => {
     expect((await webhook("invoice.paid", { id: "in_1", billing_reason: "subscription_cycle", parent })).status).toBe(200);
-    expect(chamadas).toEqual([["/wallets/renew", { purchaseId: "sub_1", periodId: "in_1", credits: 5 }]]);
+    expect(chamadas).toEqual([
+      ["/wallets", { purchaseId: "sub_1", credits: 3, photoCredits: 0, clips: null }],
+      ["/wallets/renew", { purchaseId: "sub_1", periodId: "in_1", credits: 3 }],
+    ]);
+  });
+
+  test("primeira fatura concede mesmo sem o aviso do Checkout", async () => {
+    await webhook("invoice.paid", { id: "in_0", billing_reason: "subscription_create", parent });
+    expect(chamadas.map(([caminho]) => caminho)).toEqual(["/wallets"]);
   });
 
   test("reembolso total de compra avulsa retira a compra", async () => {

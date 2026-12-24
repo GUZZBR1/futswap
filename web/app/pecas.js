@@ -92,16 +92,9 @@ const Secundario = ({ href, children, className = "w-full sm:w-auto" }) => (
   <a href={href} className={`btn-shine-light inline-flex h-12 items-center justify-center gap-1.5 rounded-full px-6 text-[15px] font-medium ${className}`}>{children}</a>
 );
 
+// Só na demonstração, com número de exemplo. Com a venda no ar não há contagem confiável de visitantes.
 function Online() {
-  const [n, setN] = useState(oferta.demo ? oferta.online : null);
-  useEffect(() => {
-    if (oferta.demo) return;
-    const id = Math.random().toString(36).slice(2);
-    const ping = () => fetch("/api/live", { method: "POST", body: id }).then((r) => r.json()).then((d) => setN(d.online)).catch(() => {});
-    ping();
-    const t = setInterval(ping, 15000);
-    return () => clearInterval(t);
-  }, []);
+  const n = oferta.demo ? oferta.online : null;
   if (!n) return null;
   return (
     <span className="num inline-flex items-center gap-2 text-[14px] text-ink-2">

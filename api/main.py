@@ -463,7 +463,7 @@ def create_order(
             "id": order_id, "idempotency_key": idempotency_key, "request_hash": fingerprint,
             "experience_slug": body.experience_slug, "status": "queued", "inputs_text": text or None,
             "upload_id": body.upload_id, "terms_version": body.accepted_terms_version,
-            "accepted_at": t, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
+            "accepted_at": t, "consent": body.consent, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
             "created_at": t, "updated_at": t, "expires_at": later(t),
             "wallet_id": wallet_id, "stage": stage, "photo": int(experience.type != "video"),
         },
@@ -472,6 +472,8 @@ def create_order(
     )
     if reason in ("no_credits", "no_previews"):
         raise HTTPException(402, RETRY_MESSAGES[reason][1])
+    if reason in ("wallet_busy", "wallet_daily_limit"):
+        raise HTTPException(429, RETRY_MESSAGES[reason][1])
     if reason == "daily_limit":
         raise HTTPException(429, "Limite diário de gerações atingido. Tente amanhã.")
     if reason == "queue_full":
@@ -513,6 +515,8 @@ RETRY_MESSAGES = {
     "no_retries_left": (409, "Limite de novas tentativas atingido."),
     "photo_missing": (409, "A foto expirou. Faça um novo pedido."),
     "daily_limit": (429, "Limite diário de gerações atingido. Tente amanhã."),
+    "wallet_busy": (429, "Você já tem gerações em andamento. Espere uma terminar."),
+    "wallet_daily_limit": (429, "Você atingiu o limite de gerações de hoje. Tente amanhã."),
     "queue_full": (429, "Fila cheia. Tente de novo em alguns minutos."),
     "not_preview_ready": (409, "Não há prévia esperando aprovação."),
     "no_credits": (402, "Seus créditos acabaram."),
