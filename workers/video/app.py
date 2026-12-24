@@ -117,9 +117,10 @@ def encode_prompt_to_volume(prompt: str, device: str) -> Any:
         DIFFUSERS_DIR, vae=None, transformer=None, image_encoder=None, image_processor=None,
         scheduler=None, torch_dtype=torch.bfloat16,
     ).to(device)
-    embeds, _ = text.encode_prompt(
-        prompt, do_classifier_free_guidance=False, max_sequence_length=MAX_SEQUENCE, device=device,
-    )
+    with torch.no_grad():  # encode_prompt não desliga o autograd; o grafo prenderia o codificador
+        embeds, _ = text.encode_prompt(
+            prompt, do_classifier_free_guidance=False, max_sequence_length=MAX_SEQUENCE, device=device,
+        )
     embeds = embeds.cpu()
     path = embeds_path(prompt)
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -71,18 +71,29 @@ def _embed(recognizer: Any, image: np.ndarray, face: np.ndarray) -> np.ndarray:
 
 
 def sample_frames(video: Path, count: int) -> list[np.ndarray]:
+    """Até `count` quadros espaçados; só os escolhidos ficam na memória."""
     capture = cv2.VideoCapture(str(video))
-    frames = []
-    while True:
+    frames: list[np.ndarray] = []
+    if count == 1:
         ok, frame = capture.read()
-        if not ok:
-            break
-        frames.append(frame)
+        if ok:
+            frames.append(frame)
+    else:
+        total = 0
+        while capture.grab():  # conta sem guardar; o total do cabeçalho não é confiável
+            total += 1
+        picks = set(np.linspace(0, max(total - 1, 0), min(count, total)).round().astype(int).tolist())
+        capture.release()
+        capture = cv2.VideoCapture(str(video))
+        for index in range(max(picks, default=-1) + 1):
+            if not capture.grab():
+                break
+            if index in picks:
+                frames.append(capture.retrieve()[1])
     capture.release()
     if not frames:
         raise ValueError(f"vídeo sem quadros: {video}")
-    picks = np.linspace(0, len(frames) - 1, min(count, len(frames))).round().astype(int)
-    return [frames[i] for i in picks]
+    return frames
 
 
 def identity(photo: Path, video: Path, count: int = 16) -> dict[str, float | None]:
