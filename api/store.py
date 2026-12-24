@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS orders (
     preview_path TEXT,
     preview_report TEXT,
     photo INTEGER NOT NULL DEFAULT 0,
-    consent TEXT
+    consent TEXT,
+    club TEXT
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,7 +91,7 @@ ADDED_COLUMNS = {
     "orders": {
         "wallet_id": "TEXT", "charged": "INTEGER NOT NULL DEFAULT 0",
         "stage": "TEXT NOT NULL DEFAULT 'final'", "preview_path": "TEXT", "preview_report": "TEXT",
-        "photo": "INTEGER NOT NULL DEFAULT 0", "consent": "TEXT",
+        "photo": "INTEGER NOT NULL DEFAULT 0", "consent": "TEXT", "club": "TEXT",
     },
     "uploads": {"wallet_id": "TEXT"},
     "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
@@ -329,17 +330,6 @@ class Store:
                 (purchase_id,),
             )
 
-    def sales(self) -> dict[str, int]:
-        """Acessos vitalícios vendidos: pagamento único que libera a biblioteca toda. Reembolsado sai da conta."""
-        with self.tx() as db:
-            return {
-                mode: db.execute(
-                    "SELECT COUNT(*) FROM wallets WHERE clips IS NULL AND credits = 0 AND purchase_id GLOB ?",
-                    (f"cs_{mode}_*",),
-                ).fetchone()[0]
-                for mode in ("live", "test")
-            }
-
     def get_wallet(self, wallet_id: str) -> dict[str, Any] | None:
         with self.read() as db:
             row = db.execute("SELECT * FROM wallets WHERE id = ?", (wallet_id,)).fetchone()
@@ -485,7 +475,7 @@ class Store:
     def claim_next(self) -> dict[str, Any] | None:
         with self.tx() as db:
             row = db.execute(
-                "SELECT o.id, o.experience_slug, o.inputs_text, o.stage, o.preview_path, u.path AS photo_path, "
+                "SELECT o.id, o.experience_slug, o.inputs_text, o.club, o.stage, o.preview_path, u.path AS photo_path, "
                 "u.mime AS photo_mime, "
                 "(SELECT COUNT(*) FROM jobs j WHERE j.order_id = o.id AND j.stage = o.stage) AS attempts "
                 "FROM orders o JOIN uploads u ON u.id = o.upload_id "

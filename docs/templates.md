@@ -3,6 +3,17 @@
 Cada template é um `_template(...)` em `api/catalog.py`. A `Experience` (contrato público) sai
 de `_template`; a `ImageSpec` ou `VideoSpec` fica só no servidor.
 
+## Cena em vídeo (o que o site vende)
+
+Uma entrada em `CLIPS`, no `api/catalog.py`: título, cena parada (com `{shirt}` onde a camisa do time entra) e
+movimento. A foto vira a cena (klein-4b), o cliente aprova e o FastWan TI2V anima. Não precisa de vídeo-base.
+Acrescente o mesmo id em `catalogo` (`web/app/config.js`) e gere as imagens e a demonstração:
+
+    MODAL_ENVIRONMENT=viral uv run python -m experiments.cenas_times --cenas <id> --clubes flamengo santos ...
+    MODAL_ENVIRONMENT=viral uv run python -m experiments.cenas_times --cenas <id> --video
+
+Um teste falha se faltar template, imagem de algum time ou demonstração. Prefira movimentos curtos com um objeto só.
+
 ## Imagem
 
 1. Escreva o prompt. Comece com `_IDENTITY`. Descreva enquadramento (rosto grande o bastante

@@ -16,7 +16,8 @@ const nextConfig = {
     return [...seguranca, ...["cenas", "clubes", "videos"].map((pasta) => ({ source: `/${pasta}/:arquivo*`, headers }))];
   },
   async redirects() {
-    return [{ source: "/biblioteca", destination: "/reacoes", permanent: false }];
+    // reações prontas saíram do site; o código fica para quando voltarem
+    return ["/biblioteca", "/reacoes", "/reacoes/planos"].map((source) => ({ source, destination: "/", permanent: false }));
   },
   // O navegador fala com a API pela mesma origem do site.
   async rewrites() {

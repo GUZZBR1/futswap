@@ -364,19 +364,3 @@ main h2{font-size:32px}
 .estudio{padding-top:20px}
 }
 
-/* gráfico dos lotes do acesso vitalício; a altura reservada evita que a página pule quando a contagem chega */
-.escada { display: block; min-height: 196px; width: 100%; max-width: 440px; margin: 24px auto 0; padding: 16px; border-radius: 20px; background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-line); }
-.escada-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-size: 15px; }
-.escada-topo span, .escada-rodape { font-size: 13px; color: var(--color-ink-3); }
-.escada ol { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: end; gap: 8px; margin-top: 12px; }
-.escada li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.escada li b { font-size: 12px; }
-.escada li small { font-size: 11px; color: var(--color-ink-3); }
-.escada li i { display: block; width: 100%; height: calc(var(--alta) * 88px); border-radius: 8px 8px 3px 3px; background: var(--color-line-2); }
-.escada li[data-lote="esgotado"] { opacity: .45; }
-.escada li[data-lote="esgotado"] b { text-decoration: line-through; }
-.escada li[data-lote="agora"] i { background: var(--color-brand); animation: escada-pulsa 1.6s ease-in-out infinite; }
-.escada li[data-lote="agora"] small { color: var(--color-brand-ink); font-weight: 700; }
-@keyframes escada-pulsa { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .escada li i { animation: none !important; } }
-.escada li::before { content: none; }

@@ -252,31 +252,13 @@ function Depoimentos({ fotos }) {
   );
 }
 
-const linhas = [["/", "Você no jogo", "Seu vídeo no jogo"], ["/reacoes", "Reações prontas", "Vídeos para postar"]];
 
 // cabeçalho fixo: no computador as duas páginas ficam à vista; no celular abrem ao tocar no símbolo
-function Topo({ atual, liberado, acao, planos }) {
-  const [aberto, setAberto] = useState(false);
-  const barra = useRef(null);
-  useEffect(() => {
-    if (!aberto) return;
-    const fora = (e) => { if (e.key === "Escape" || (e.type === "pointerdown" && !barra.current.contains(e.target))) setAberto(false); };
-    document.addEventListener("pointerdown", fora);
-    document.addEventListener("keydown", fora);
-    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", fora); };
-  }, [aberto]);
+function Topo({ liberado, acao, planos }) {
   return (
     <header className="topo">
-      <motion.div ref={barra} initial={{ y: -80 }} animate={{ y: 0 }} className="topo-barra glass">
-        <a className="marca-link" href="#"><Logo /></a>
-        <button type="button" className="marca-menu" aria-expanded={aberto} aria-controls="linhas" onClick={() => setAberto(!aberto)}>
-          <Logo /><svg viewBox="0 0 12 8" width="12" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="leitor">Trocar de página</span>
-        </button>
-        <nav id="linhas" className="linhas" data-aberto={aberto} aria-label="O que você quer criar">
-          {linhas.map(([href, nome, resumo]) => (
-            <Link key={href} href={href} onClick={() => setAberto(false)} className={href === atual ? undefined : "btn-shine-light"} aria-current={href === atual ? "page" : undefined}><b>{nome}</b><small>{resumo}</small></Link>
-          ))}
-        </nav>
+      <motion.div initial={{ y: -80 }} animate={{ y: 0 }} className="topo-barra glass">
+        <a href="#"><Logo /></a>
         <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href={planos}>{liberado ? "Comprar mais" : acao}</a>
       </motion.div>
     </header>

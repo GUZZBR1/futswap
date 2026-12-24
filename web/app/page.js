@@ -2,16 +2,14 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { capaDe, catalogo, cenas, clubes, miniatura, oferta, reais } from "./config";
+import { catalogo, cenas, clubes, miniatura, oferta, reais } from "./config";
 import Compositor from "./compositor";
 import Perguntas from "./perguntas";
-import Escada, { useVendas } from "./escada";
-import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
+import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
 
 const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
 const CRIAR = "/planos?plano=avulso";
 const chamada = `Criar meu vídeo · ${reais(oferta.avulso.video)}`;
-const VITALICIO = "/reacoes/planos";
 const src = (id) => `/cenas/${id}.jpg`;
 
 // acesso guardado só neste navegador: é protótipo, não é controle de acesso
@@ -24,8 +22,8 @@ function guardaAcesso(v) {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
-// alterna cena e time (7 e 5 não têm divisor comum, então a dupla não se repete); o Grêmio entra quando as imagens dele ficarem prontas
-const mostruario = Array.from({ length: 20 }, (_, i) => `${clubes[i % 5][0]}/${catalogo[i % 7].id}`);
+// alterna cena e time (7 e 6 não têm divisor comum, então a dupla não se repete)
+const mostruario = Array.from({ length: 20 }, (_, i) => `${clubes[i % 6][0]}/${catalogo[i % 7].id}`);
 // leva ao pagamento com a cena e o time já marcados
 const comprarCena = (cena, time = "flamengo", formato = "video") => `/planos?plano=avulso&cena=${cena}&time=${time}&formato=${formato}`;
 const vitrine = mostruario.map((id) => ({ href: comprarCena(...id.split("/").reverse()), img: miniatura(src(id)) }));
@@ -187,8 +185,6 @@ export default function Home() {
   const liberado = useSyncExternalStore(assina, () => localStorage.getItem(CHAVE) === "1", () => false);
   useRolagemSuave();
   const passou = usePassou(CRIAR, liberado);
-  const vendas = useVendas();
-  const vitalicio = vendas ? `Todas as reações por ${reais(vendas.preco)}` : "Ver o acesso vitalício";
 
   return (
     <MotionConfig reducedMotion="user">
@@ -202,10 +198,8 @@ export default function Home() {
             <Manchete linhas={["Crie os vídeos de futebol", "que você jamais conseguiria gravar."]} />
             <div className="mx-auto mt-6 max-w-2xl text-[18px] leading-relaxed text-ink-2">
               <Frases lista={perguntas} />
-              <p className="mt-2">Envie uma foto e a IA faz um vídeo com você dentro do jogo. Ou leve as reações prontas para postar hoje.</p>
+              <p className="mt-2">Envie uma foto e a IA faz um vídeo seu no futebol: jogando, no gol, apitando o jogo ou torcendo. Com a camisa do seu time.</p>
             </div>
-
-            <Escada vendas={vendas} href={VITALICIO} />
 
             <div className="mt-5 flex justify-center">
               <div className="group inline-flex flex-wrap items-center justify-center gap-3 text-[13.5px] leading-snug text-ink-3">
@@ -217,8 +211,8 @@ export default function Home() {
             <div className="mt-9 flex justify-center">
               <div className="flex w-full max-w-[360px] flex-col gap-3 sm:inline-flex sm:w-auto sm:max-w-none">
                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                  <Botao href={VITALICIO}>{vitalicio}</Botao>
-                  <Secundario href={CRIAR}>{chamada}</Secundario>
+                  <Botao href={CRIAR}>{chamada}</Botao>
+                  <Secundario href="#viral">Ver a transformação</Secundario>
                 </div>
                 <Secundario href="#cenas" className="w-full so-grande">Ver exemplos →</Secundario>
                 <a className="link-avulso" href="/planos">Ou assine: {oferta.creditos} vídeos com você por {reais(oferta.mensal)}/mês</a>
@@ -226,16 +220,11 @@ export default function Home() {
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2">
+              {oferta.vendidos > 0 && <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>}
               <Online />
             </div>
           </section>
         </div>
-
-        <a className="chama-reacoes" href="/reacoes">
-          <span className="chama-fotos" aria-hidden="true">{["tonho-gol", "bia-var", "juca-campeao"].map((id) => <img key={id} src={capaDe(id)} alt="" onError={(e) => { e.currentTarget.hidden = true; }} />)}</span>
-          <span><b>Reações prontas por {reais(oferta.reacoes.avulso)}</b><small>Vídeos de torcedor para baixar e postar</small></span>
-          <i aria-hidden="true">→</i>
-        </a>
 
         <section id="cenas" className="scroll-mt-28 pt-36">
           <Titulo a="Isso não aconteceu." b="Mas você pode criar." />
@@ -244,7 +233,7 @@ export default function Home() {
             <Aparece className="grande cromo relative overflow-hidden rounded-2xl bg-hover ring-1 ring-line">
               <img className="foto" src={miniatura(src("selfie"))} loading="lazy" alt="Sua selfie" style={{ width: "55%" }} />
               <motion.div className="metade corte" initial={{ x: "60%" }} whileInView={{ x: 0 }} viewport={{ once: true }} transition={{ duration: 1.1, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}>
-                <Clipe video="/videos/estadio.mp4" capa={miniatura(src("flamengo/estadio"))} nome="Você como jogador" style={{ left: "38%", width: "62%" }} />
+                <Clipe video="/videos/estadio.mp4" capa="/videos/estadio.jpg" nome="Você como jogador" style={{ left: "38%", width: "62%" }} />
               </motion.div>
               <span className="risco" />
               <span className="rodape-card text-[22px]">De torcedor a jogador</span>
@@ -252,7 +241,7 @@ export default function Home() {
             </Aparece>
             {cenas.slice(1).map((c, i) => (
               <Aparece key={c.id} delay={0.12 * (i + 1)} whileHover={{ y: -10 }} {...inclina} className="menor cromo relative overflow-hidden rounded-2xl bg-hover ring-1 ring-line">
-                <Clipe video={`/videos/${c.id}.mp4`} capa={miniatura(src(`flamengo/${c.id}`))} nome={c.nome} />
+                <Clipe video={`/videos/${c.id}.mp4`} capa={`/videos/${c.id}.jpg`} nome={c.nome} />
                 <span className="rodape-card text-[15px]">{c.nome}</span>
                 <a className="toque" href={comprarCena(c.id, "flamengo", "video")} aria-label={`Comprar ${c.nome}`} />
               </Aparece>
@@ -305,7 +294,7 @@ export default function Home() {
           <div className="mt-9 flex justify-center"><Botao href={CRIAR}>{chamada}</Botao></div>
         </section>
 
-        <Rodape frase="Uma foto sua, o seu time e um lance de craque." links={[["#cenas", "Exemplos"], ["/reacoes", "Reações prontas"], ["/planos", "Passe Livre"], ["/planos?plano=avulso", "Lance Avulso"]]} />
+        <Rodape frase="Uma foto sua, o seu time e um lance de craque." links={[["#cenas", "Exemplos"], ["/planos", "Passe Livre"], ["/planos?plano=avulso", "Lance Avulso"]]} />
         </>)}
       </main>
 

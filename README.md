@@ -1,6 +1,6 @@
 # FutSwap
 
-Fotos e vídeos de futebol com IA a partir da foto do cliente, e reações prontas de torcedores fictícios.
+Vídeos de futebol com IA a partir da foto do cliente, com a camisa do time dele.
 
 ## Partes
 
@@ -58,8 +58,7 @@ senha. Um login de verdade ainda não existe.
 
 ## Antes de cobrar de verdade
 
-- Foto não é mais vendida. Das cenas em vídeo, só "Reação irritada" tem template; o que se entrega hoje é a biblioteca.
-- O time escolhido não chega à geração, e várias cenas não têm template. Com chave `live` o checkout recusa cena
-  avulsa sem template, mas o Passe Livre continua prometendo o time.
+- Só vídeo é vendido. Cada cena do site tem um template em `CLIPS` (`api/catalog.py`); reações prontas saíram do site.
+- As camisas levam o escudo do clube (`assets/templates/clubes`). Escudo é marca registrada: vender exige autorização.
 - Sem moderação da foto enviada, sem página de privacidade e sem canal de atendimento (`contato` em
   `web/app/config.js`).
