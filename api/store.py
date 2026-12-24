@@ -263,8 +263,11 @@ class Store:
     def renew_wallet(self, purchase_id: str, period_id: str, credits: int) -> bool:
         """Novo mês da assinatura: o saldo volta à franquia (não acumula), uma vez por cobrança."""
         with self.tx() as db:
-            if db.execute("SELECT 1 FROM wallets WHERE purchase_id = ?", (purchase_id,)).fetchone() is None:
+            wallet = db.execute("SELECT clips FROM wallets WHERE purchase_id = ?", (purchase_id,)).fetchone()
+            if wallet is None:
                 return False
+            if wallet["clips"] == "[]":  # encerrada: fatura que chega atrasada não devolve o acesso
+                return True
             added = db.execute(
                 "INSERT OR IGNORE INTO renewals (id, purchase_id) VALUES (?, ?)", (period_id, purchase_id)
             ).rowcount

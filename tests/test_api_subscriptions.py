@@ -30,6 +30,8 @@ def test_revoke_removes_credits_and_library(tmp_path):
     store.revoke_wallet("sub_12345678")
     wallet = store.get_wallet("w")
     assert (wallet["credits"], wallet["previews_left"], wallet["clips"]) == (0, 0, [])
+    assert store.renew_wallet("sub_12345678", "in_atrasada", 5)
+    assert store.get_wallet("w")["credits"] == 0
 
 
 def test_photo_credit_does_not_buy_video(tmp_path):

@@ -8,7 +8,8 @@ async function trata({ type, data: { object } }) {
     // sessão sem metadata não foi criada por este site
     if (object.payment_status === "paid" && object.metadata?.linha) await concedeCreditos(object);
   } else if (type === "invoice.paid" && object.billing_reason === "subscription_cycle") {
-    const assinatura = object.parent?.subscription_details;
+    // contas presas numa versão da API anterior a 2025-03-31 mandam estes campos soltos na fatura
+    const assinatura = object.parent?.subscription_details ?? { ...object.subscription_details, subscription: object.subscription };
     if (assinatura?.metadata?.linha) await renovaCreditos(assinatura.subscription, object.id, Number(assinatura.metadata.creditos));
   } else if (type === "customer.subscription.deleted" && object.metadata?.linha) {
     await encerraCreditos(object.id);
