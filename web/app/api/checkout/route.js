@@ -10,6 +10,8 @@ const podeSimular = !stripe && process.env.VERCEL_ENV !== "production";
 const dinheiroReal = /^(sk|rk)_live_/.test(chave || "");
 // O retorno do pagamento entrega o token por uma semana: um id de sessão antigo no histórico não serve mais.
 const PRAZO_DO_TOKEN = 7 * 24 * 60 * 60;
+// Produto do Passe Livre criado no Stripe com descritor FUTSWAP: cobrança de assinatura não aceita descritor na sessão.
+const produtoPasse = process.env.STRIPE_PRODUTO_PASSE;
 
 // As cenas pedidas que a API não gera hoje. Sem resposta dela, nada é dado como disponível.
 async function semEntrega(itens) {
@@ -46,7 +48,7 @@ export async function POST(request) {
   const origem = process.env.SITE_URL || new URL(request.url).origin;
   try {
     // O preço sai do servidor: nada vindo do navegador entra na cobrança.
-    const cobra = (valor, nome, quantity, mais) => ({ quantity, price_data: { currency: "brl", unit_amount: Math.round(valor * 100), product_data: { name: `FutSwap, ${nome}` }, ...mais } });
+    const cobra = (valor, nome, quantity, mais) => ({ quantity, price_data: { currency: "brl", unit_amount: Math.round(valor * 100), ...(mais && produtoPasse ? { product: produtoPasse } : { product_data: { name: `FutSwap, ${nome}` } }), ...mais } });
     const sessao = await stripe.checkout.sessions.create({
       mode: itens ? "payment" : "subscription",
       ui_mode: "embedded_page",
@@ -58,6 +60,8 @@ export async function POST(request) {
       metadata,
       // a renovação e o cancelamento chegam pela assinatura, não pela sessão
       ...(!itens && { subscription_data: { metadata } }),
+      // no cartão a fatura mostra o prefixo da conta e depois este nome: SPYGLASS* FUTSWAP
+      ...(itens && { payment_intent_data: { statement_descriptor_suffix: "FUTSWAP" } }),
     });
     return Response.json({ clientSecret: sessao.client_secret, id: sessao.id });
   } catch (e) {

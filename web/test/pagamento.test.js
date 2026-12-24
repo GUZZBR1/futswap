@@ -127,6 +127,17 @@ describe("checkout", () => {
     expect(stripe.checkout.sessions.create.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(2990);
   });
 
+  test("a fatura identifica o FutSwap, no avulso e na assinatura", async () => {
+    vi.stubEnv("STRIPE_PRODUTO_PASSE", "prod_passe");
+    await checkout({ itens: ["gol:santos:video"] });
+    await checkout({ time: "santos" });
+    const [[avulso], [passe]] = stripe.checkout.sessions.create.mock.calls;
+    expect(avulso.payment_intent_data).toEqual({ statement_descriptor_suffix: "FUTSWAP" });
+    expect(avulso.line_items[0].price_data.product_data).toBeDefined();
+    expect(passe.payment_intent_data).toBeUndefined();
+    expect(passe.line_items[0].price_data.product).toBe("prod_passe");
+  });
+
   test("reações prontas não são mais vendidas", async () => {
     expect((await checkout({ linha: "reacoes" })).status).toBe(410);
     expect((await checkout({ itens: ["clipe:tonho-gol"] })).status).toBe(410);
