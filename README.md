@@ -32,7 +32,7 @@ O push na `main` do repositório ligado publica sozinho, e só o que mudou:
 | Onde | Publica quando muda | Como está configurado |
 | --- | --- | --- |
 | Vercel (site) | `web/` | Root Directory `web` e Ignored Build Step no projeto |
-| Railway (API) | `api/`, `harness/`, `workers/`, `assets/`, `deploy/api/`, dependências | `railway.json` |
+| Railway (API) | `api/`, `harness/`, `workers/`, `assets/`, `deploy/api/`, `pyproject.toml`, `uv.lock` | Watch Paths e Dockerfile Path nas configurações do serviço |
 
 Se a mudança mexer nos dois e o site depender da API, confira a API no ar antes.
 
