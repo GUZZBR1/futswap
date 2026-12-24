@@ -1,0 +1,8 @@
+.omc/
+.venv/
+__pycache__/
+*.pyc
+.env*
+!.env.example
+artifacts/
+*.safetensors
