@@ -12,39 +12,25 @@ from pathlib import Path
 
 import modal
 
+from api.catalog import CENAS
+
 MODEL = "black-forest-labs/FLUX.2-klein-4B"
 REVISION = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
 GPU = "A10"
 GPU_USD_PER_S = 0.000275  # https://modal.com/pricing, 2026-12-23
 
 RETRATO = (
-    "Photorealistic smartphone portrait of a fictional 30-year-old Brazilian man, "
-    "short curly black hair, trimmed beard, plain grey t-shirt, daylight, front view."
+    "Unretouched phone photo of a fictional 30-year-old Brazilian man, short curly black hair, "
+    "trimmed beard, plain grey t-shirt, soft window daylight from one side, front view, "
+    "natural skin with visible pores and uneven tone."
 )
-CENAS = {
-    "gol": (
-        "The same person from the reference image, identical face, celebrating a goal on the pitch "
-        "of a packed football stadium at night, arms open, shouting with joy, plain yellow football "
-        "shirt without logos, floodlights, photorealistic sports photography."
-    ),
-    "selfie": (
-        "The same person from the reference image, identical face, taking a selfie in the stands of a "
-        "packed football stadium at sunset, plain green football shirt without logos, "
-        "photorealistic smartphone photo."
-    ),
-    "chute": (
-        "Full body shot of the same person from the reference image, identical face, kicking a "
-        "football on a grass pitch, plain blue football kit without logos, "
-        "photorealistic sports photography."
-    ),
-}
-
 app = modal.App("viral-teste1")
 weights = modal.Volume.from_name("viral-teste1-weights", create_if_missing=True)
 image = (
     modal.Image.debian_slim(python_version="3.12")
-    .uv_pip_install("torch", "diffusers==0.43.0", "transformers", "accelerate", "pillow")
+    .uv_pip_install("torch", "diffusers==0.43.0", "transformers", "accelerate", "pillow", "pydantic>=2.7")
     .env({"HF_HOME": "/weights"})
+    .add_local_python_source("api", "harness")
 )
 
 
