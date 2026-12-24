@@ -20,7 +20,7 @@ export const oferta = {
 };
 
 // e-mail ou WhatsApp do atendimento, mostrado na política de reembolso. Preencher antes de vender.
-export const contato = "";
+export const contato = "support@spyglass.run";
 
 export const reais = (v) => `R$${v.toFixed(2).replace(".", ",")}`;
 
