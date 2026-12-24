@@ -40,7 +40,9 @@ def balance(client, wallet):
 
 def order(client, wallet, key, slug=VIDEO):
     headers = {"Idempotency-Key": KEY.format(key), "X-Wallet-Token": wallet}
-    return client.post("/v1/orders", json=order_body(send_upload(client), slug=slug), headers=headers)
+    # a foto entra por outra carteira: aqui se testa a cobrança do pedido, não a do envio
+    uploader = {"X-Wallet-Token": grant(client, credits=0, purchase="cs_test_envio")}
+    return client.post("/v1/orders", json=order_body(send_upload(client, headers=uploader), slug=slug), headers=headers)
 
 
 def fail(req):
@@ -53,6 +55,11 @@ def test_grant_needs_the_key_and_is_idempotent(client):
     assert client.post("/v1/wallets", json=body).status_code == 403
     assert grant(client) == grant(client)
     assert balance(client, grant(client)) == (5, 15)
+
+
+def test_upload_needs_a_wallet(client):
+    files = {"file": ("foto.png", b"x", "image/png")}
+    assert client.post("/v1/uploads", files=files).status_code == 402
 
 
 def test_order_without_wallet_is_refused(client):

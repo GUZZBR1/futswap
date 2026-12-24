@@ -63,6 +63,8 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
           break;
         }
         const naoPagou = r.status === "open" || r.status === "expired";
+        // Pix e afins: a compra foi feita e o dinheiro confirma depois; a página busca os créditos quando voltar
+        if (r.status === "complete") localStorage.setItem(COMPRA, id);
         if (i === 19 || naoPagou) {
           if (vivo) {
             setErro(naoPagou ? "O pagamento não foi concluído." : "O pagamento ainda não foi confirmado. Se você já pagou, não pague de novo: confira outra vez em alguns instantes.");

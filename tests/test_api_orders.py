@@ -38,8 +38,8 @@ def client(data_dir):
         yield c
 
 
-def send_upload(client, data=None):
-    r = client.post("/v1/uploads", files={"file": ("foto.png", data or photo(), "image/png")})
+def send_upload(client, data=None, headers=None):
+    r = client.post("/v1/uploads", files={"file": ("foto.png", data or photo(), "image/png")}, headers=headers)
     assert r.status_code == 201, r.text
     return r.json()["uploadId"]
 
