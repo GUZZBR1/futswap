@@ -26,8 +26,10 @@ Para `model="qwen-2511"` em produção, baixe os pesos antes:
 2. Salve em `assets/templates/<slug>/driving.mp4` e registre a licença em `provenance_id`.
 3. Adicione `_template(..., VideoSpec(prompt=..., driving_video=ReferenceAsset(...)), ...)`.
    `mode="animate"` move a pessoa da foto; `mode="replace"` troca a pessoa dentro do vídeo-base.
-   `resolution` é `480p` ou `720p`. Padrão de `VideoSpec`: `720p`, `steps=20`, `few_step_lora=False`.
-   `steps=4` com `few_step_lora=True` é o modo barato.
+   `resolution` é `480p` ou `720p`. Padrão de `VideoSpec`, em teste: `720p`, `steps=8`, `few_step_lora=True`.
+   Máxima qualidade: `steps=20` sem a LoRA (cerca do dobro do custo). 480p com 4 passos piora rosto e mãos.
+   `preview=_still("...")` descreve a imagem que o cliente aprova antes da animação; ela precisa ter o
+   mesmo enquadramento do vídeo-base.
 4. Deixe `availability="coming_soon"` até testar em GPU; depois mude para `available`.
 
 Antes do primeiro uso: `modal deploy workers/video/app.py` e
@@ -40,3 +42,19 @@ Antes do primeiro uso: `modal deploy workers/video/app.py` e
 ## Licenças
 
 Não usar InsightFace, YOLOv10 nem pesos ou assets não comerciais.
+
+## Medição em GPU (2026-12-24)
+
+Wan2.2-Animate-14B numa H100, `reacao-irritada`, 77 quadros, uma amostra de cada, foto sintética.
+
+| Perfil | Saída | Inferência (quente) | Custo estimado | Semelhança do rosto (mediana) |
+|---|---|---|---|---|
+| 720p, 8 passos (padrão) | 704x1280 | 125 s | US$ 0,157 | 0,66 |
+| 480p, 4 passos | 464x832 | 25 s | US$ 0,036 | 0,70 |
+
+- Carga do modelo: 58 s (US$ 0,07) quando o contêiner está frio.
+- Prompt fora do cache: mais 410 s (cerca de US$ 0,49) codificando em CPU dentro da H100. Antes de publicar um
+  template novo: `modal run workers/video/app.py::cache_prompt --prompt "..."`.
+- Visual: 720p é mais nítido; nessa amostra apareceram relógios que não estavam na foto. O 480p não mostrou
+  mãos nem rosto quebrados.
+- Custo por tempo de GPU medido, sem a subida do contêiner; não é a fatura.

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { loadStripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
-import { beneficios } from "./config";
+import { CARTEIRA, COMPRA } from "./api-cliente";
+import { beneficios, oferta } from "./config";
 
 const chavePublica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 let stripePromise;
@@ -53,7 +54,11 @@ export default function Compra({ preco, sessao, onFechar, onLiberado }) {
         await espera(i ? 1500 : 1600);
         if (dados?.simulado) break;
         const r = await fetch(`/api/checkout?session_id=${id}`).then((x) => x.json()).catch(() => ({}));
-        if (r.pago) break;
+        if (r.pago) {
+          localStorage.setItem(COMPRA, id);
+          if (r.walletToken) localStorage.setItem(CARTEIRA, r.walletToken);
+          break;
+        }
         if (i === 19 || r.status === "open") {
           if (vivo) { setErro("O pagamento ainda não foi confirmado. Se você pagou, recarregue a página em alguns minutos."); setPasso("card"); }
           return;
@@ -75,7 +80,9 @@ export default function Compra({ preco, sessao, onFechar, onLiberado }) {
     setDados(null);
     setPasso("pagar");
     const r = await fetch("/api/checkout", { method: "POST" }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
-    if (r.erro) { setErro(r.erro); setPasso("card"); } else setDados(r);
+    if (r.erro) { setErro(r.erro); setPasso("card"); return; }
+    if (r.walletToken) localStorage.setItem(CARTEIRA, r.walletToken);
+    setDados(r);
   }
 
   return (
@@ -88,7 +95,7 @@ export default function Compra({ preco, sessao, onFechar, onLiberado }) {
               <>
                 <div className="bilhete cromo">
                   <small>Você vai receber</small>
-                  <strong>Acesso vitalício</strong>
+                  <strong>{oferta.creditos} créditos</strong>
                   <div className="fitas">{["estadio", "casa", "contratacao", "campeao"].map((c, i) => <motion.img key={c} src={`/cenas/${c}.jpg`} alt="" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.1 }} />)}</div>
                   <ul>{beneficios.map((b) => <li key={b}>{b}</li>)}</ul>
                   <p><b>R${preco}</b> uma vez</p>

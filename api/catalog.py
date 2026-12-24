@@ -5,6 +5,7 @@ Como adicionar um template de imagem ou de vídeo: docs/templates.md.
 """
 
 import mimetypes
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -96,15 +97,33 @@ class ImageSpec:
     reference_assets: tuple[ReferenceAsset, ...] = ()
 
 
+# A prévia vira o primeiro quadro da animação: o enquadramento precisa bater com o do vídeo-base
+# (de frente, do peito para cima, rosto grande no terço de cima), senão o movimento sai deslocado.
+_FRAMING = (
+    "facing the camera straight on, framed from the chest up, centered, head in the upper third, face "
+    "large and sharp, shoulders filling the width, arms relaxed down, mouth closed"
+)
+
+
+def _still(scene: str) -> ImageSpec:
+    return ImageSpec(
+        f"{_IDENTITY} Candid photo of the person {scene}, {_FRAMING}, wearing "
+        f"{_plain('yellow', 'athletic t-shirt')}. {_SKIN}",
+        width=704, height=1280,
+    )
+
+
 @dataclass(frozen=True)
 class VideoSpec:
     prompt: str
     driving_video: ReferenceAsset  # até 77 quadros a 16 fps; o worker corta o excesso
+    preview: ImageSpec  # imagem que o cliente aprova antes da animação
     mode: Literal["animate", "replace"] = "animate"
-    # Padrão de qualidade. Modo barato: steps=4 com few_step_lora=True.
+    # 720p com 8 passos (perfil "medio"), em teste. 4 passos em 480p piorou rosto e mãos;
+    # 20 passos sem LoRA custa cerca do dobro. Ver docs/templates.md.
     resolution: Literal["480p", "720p"] = "720p"
-    steps: int = 20
-    few_step_lora: bool = False
+    steps: int = 8
+    few_step_lora: bool = True
 
 
 TemplateSpec = ImageSpec | VideoSpec
@@ -169,6 +188,7 @@ TEMPLATES: dict[str, Template] = {
                     "The person celebrating a goal on a football pitch, natural body motion, "
                     "consistent lighting, realistic skin texture"
                 ),
+                preview=_still("on the pitch of a packed football stadium at night, floodlights behind"),
                 driving_video=ReferenceAsset(
                     "driving_video", "comemoracao-em-video/driving.mp4", "licenca-pendente",
                 ),
@@ -184,12 +204,14 @@ TEMPLATES: dict[str, Template] = {
                     "The person reacting with exaggerated frustration, shouting and gesturing with both "
                     "hands, natural body motion, consistent lighting, realistic skin texture"
                 ),
+                preview=_still("in the stands of a packed football stadium during a tense match"),
                 driving_video=ReferenceAsset(
                     "driving_video", "reacao-irritada/driving.mp4", "vecteezy-42535332",
                 ),
             ),
             {"irritado", "raiva", "reacao", "bronca"},
-            availability="coming_soon",  # até o worker de vídeo ser testado em GPU
+            # "coming_soon" até o vídeo ser validado em GPU. VIRAL_BETA_VIDEO=1 libera para testar o fluxo.
+            availability="available" if os.environ.get("VIRAL_BETA_VIDEO") == "1" else "coming_soon",
         ),
     ]
 }
@@ -202,12 +224,25 @@ def build_prompt(slug: str, text: str | None) -> str:
     return f"{prompt} Detalhes do pedido: {text}" if text else prompt
 
 
+def build_preview_request(job_id: str, slug: str, text: str | None, person: Asset) -> WorkerRequest:
+    """Imagem parada da cena, para o cliente aprovar antes de gastar a animação."""
+    spec = TEMPLATES[slug].spec.preview
+    return WorkerRequest(
+        job_id=job_id, kind="image", assets=[person],
+        prompt=f"{spec.prompt} Detalhes do pedido: {text}" if text else spec.prompt,
+        params={"model": spec.model, "width": spec.width, "height": spec.height},
+    )
+
+
 def build_request(job_id: str, slug: str, text: str | None, person: Asset) -> WorkerRequest:
     """Junta a foto do usuário com a especificação e os assets do template."""
     template = TEMPLATES[slug]
     spec = template.spec
     if isinstance(spec, VideoSpec):
         kind = "video"
+        # O texto do cliente já está na imagem aprovada. No vídeo o prompt é fixo, para vir pronto do cache:
+        # prompt novo é codificado em CPU dentro da H100 paga (410 s a mais, medido em 2026-12-24).
+        text = None
         params = {
             "mode": spec.mode, "resolution": spec.resolution,
             "steps": spec.steps, "few_step_lora": spec.few_step_lora,

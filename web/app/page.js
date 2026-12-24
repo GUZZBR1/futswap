@@ -6,6 +6,7 @@ import { beneficios, faixaDe, oferta } from "./config";
 import Compra from "./compra";
 import Compositor from "./compositor";
 import Escada from "./escada";
+import Galeria from "./galeria";
 
 const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
 const clubes = [["flamengo", "Flamengo"], ["corinthians", "Corinthians"], ["palmeiras", "Palmeiras"], ["saopaulo", "São Paulo"], ["santos", "Santos"], ["gremio", "Grêmio"]];
@@ -230,7 +231,7 @@ export default function Home() {
           {liberado ? <span className="selo ml-auto">✓ Liberado</span> : (
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             <a className="px-2 py-2 text-[13.5px] text-ink-2 hover:text-ink max-sm:hidden sm:px-2.5" href="#preco">Entrar</a>
-            <a className="btn-shine-light rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap max-sm:hidden" href="#viral">Demo grátis</a>
+            <a className="btn-shine-light rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap max-sm:hidden" href="#reacoes">Reações</a>
             <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href="#preco">Quero o FutSwap</a>
           </div>
           )}
@@ -250,7 +251,7 @@ export default function Home() {
               <AnimatePresence mode="wait">
                 <motion.p key={n} className="text-ink" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>⚽ {perguntas[n]}</motion.p>
               </AnimatePresence>
-              <p className="mt-2">Envie uma foto e a IA coloca você dentro do jogo. Um pagamento único, centenas de possibilidades.</p>
+              <p className="mt-2">Envie uma foto e a IA coloca você dentro do jogo. {oferta.creditos} créditos por compra: cada um vira uma foto ou um vídeo.</p>
             </div>
 
             <div className="mt-5 flex justify-center">
@@ -281,7 +282,7 @@ export default function Home() {
               <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>
               <Online />
             </div>
-            <p className="mt-3 text-[13.5px] text-ink-3">Um pagamento, todas as cenas.</p>
+            <p className="mt-3 text-[13.5px] text-ink-3">{oferta.creditos} créditos por compra.</p>
             <Escada precos={oferta.precos} atual={atual} />
           </section>
           <section className="order-first pt-4 sm:order-none sm:pt-0"><Carrossel /></section>
@@ -308,6 +309,12 @@ export default function Home() {
             ))}
           </div>
           <p className="mt-4 text-center text-[13px] text-ink-3">Demonstrações geradas por IA.</p>
+        </section>
+
+        <section id="reacoes" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-36 text-center sm:px-6">
+          <Titulo a="A reação já está pronta." b="É só postar." />
+          <p className="mx-auto mt-5 max-w-xl text-[16px] leading-relaxed text-ink-2">Torcedores fictícios, gerados por IA, para a sua página de futebol. Passe o mouse ou toque para assistir.</p>
+          <Galeria />
         </section>
 
         <section className="pt-36">
@@ -344,7 +351,7 @@ export default function Home() {
         <section className="pt-36">
           <Titulo a="Seu clube, sua cena." b="Pronta para postar." />
           <div className="mx-auto mt-14 grid max-w-4xl grid-cols-3 gap-2 px-4 sm:gap-3 sm:px-6">
-            {[["9:16", "formato de Reels e TikTok"], ["1", "foto para começar"], ["1x", "pagamento"]].map(([v, l], i) => (
+            {[["9:16", "formato de Reels e TikTok"], ["1", "foto para começar"], [`${oferta.creditos}`, "créditos por compra"]].map(([v, l], i) => (
               <Aparece key={l} delay={i * 0.1} className="rounded-2xl bg-card px-2 py-5 text-center ring-1 ring-line sm:px-5">
                 <div className="num text-[24px] leading-none font-semibold tracking-[-0.03em] sm:text-[34px]">{v}</div>
                 <div className="mt-2 text-[12px] leading-snug text-ink-3 sm:text-[13.5px]">{l}</div>
@@ -355,7 +362,7 @@ export default function Home() {
         </section>
 
         <section id="preco" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-36 sm:px-6">
-          <Titulo a="Pague uma vez." b="Jogue para sempre." />
+          <Titulo a="Sem assinatura." b="Compre quando quiser jogar." />
           <ol className="mx-auto mt-12 grid max-w-4xl grid-cols-2 gap-3 sm:[grid-template-columns:repeat(var(--steps),minmax(0,1fr))]" style={{ "--steps": 5 }}>
             {oferta.precos.map((p, i) => (
               <motion.li key={p} initial={{ y: 24 }} whileInView={{ y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.07 }} whileHover={{ y: -4 }} className={`rounded-[22px] px-3 py-5 text-center ${i === oferta.precos.length - 1 ? "max-sm:col-span-2" : ""} ${i === atual ? "cromo bg-card ring-1 ring-brand" : i < atual ? "bg-hover opacity-50" : "bg-hover"}`}>
@@ -368,7 +375,7 @@ export default function Home() {
           <p className="mx-auto mt-5 max-w-xl text-center text-[14.5px] leading-relaxed text-ink-2">Cada preço tem um número de vagas. Quando acabam, o preço sobe e não volta.</p>
           <Aparece className="mx-auto mt-12 max-w-md">
             <div className="cromo flex flex-col rounded-[28px] bg-card p-7 ring-1 ring-line">
-              <span className="text-[15px] font-semibold">Acesso vitalício</span>
+              <span className="text-[15px] font-semibold">{oferta.creditos} créditos</span>
               <div className="mt-2 flex items-baseline gap-x-2"><span className="num text-[48px] leading-[52px] font-semibold tracking-tight">R${preco}</span><span className="text-[14px] text-ink-3">uma vez</span></div>
               <ul className="mt-6 mb-7 space-y-2.5 text-[14.5px]">
                 {beneficios.map((t) => <li key={t} className="flex gap-2.5"><span className="text-brand">✓</span>{t}</li>)}

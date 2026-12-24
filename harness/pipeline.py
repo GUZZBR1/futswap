@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--provenance", required=True, help="registro de consentimento ou licença da foto")
     p.add_argument("--driving", type=Path, help="vídeo-base no lugar do que está no template")
     p.add_argument("--driving-provenance", help="registro de licença do --driving")
-    p.add_argument("--perfil", choices=sorted(PROFILES), default="rascunho")
+    p.add_argument("--perfil", choices=sorted(PROFILES), default="medio")
     p.add_argument("--takes", type=int, default=1, choices=range(1, 5))
     p.add_argument("--fps", type=int, default=30, help="0 desliga a interpolação")
     p.add_argument("--out", type=Path, default=Path("artifacts/pipeline"))

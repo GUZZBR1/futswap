@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { concedeCreditos, temCreditos } from "../../../carteira-servidor";
 
 export async function POST(request) {
   const chave = process.env.STRIPE_SECRET_KEY;
@@ -11,8 +12,15 @@ export async function POST(request) {
     return new Response("assinatura inválida", { status: 400 });
   }
   if (["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(evento.type) && evento.data.object.payment_status === "paid") {
-    // TODO: gravar o acesso do comprador no banco. Hoje só registra no log.
     console.log("pago:", evento.data.object.id);
+    if (temCreditos) {
+      try {
+        await concedeCreditos(evento.data.object.id);
+      } catch (e) {
+        console.error(e.message);
+        return new Response("créditos não gravados", { status: 500 }); // o Stripe reenvia
+      }
+    }
   }
   return Response.json({ recebido: true });
 }
