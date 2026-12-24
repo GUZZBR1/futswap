@@ -92,7 +92,7 @@ export default function Planos() {
     : etapa === 1 ? { texto: "Continuar", ok: true, ir: 2 }
     : !marcadas.length ? { texto: "Escolha uma ou mais cenas" }
     : { texto: `Pagar ${reais(total)}`, ok: true };
-  const comprar = () => setCompra(avulso ? { itens } : { time });
+  const comprar = () => { localStorage.setItem("futswap-time", time); setCompra(avulso ? { itens } : { time }); };
   const fechar = useCallback(() => setCompra(null), []);
   // o Next guarda esta página ao sair: sem limpar, o pagamento reabriria na volta
   const liberar = useCallback(() => { localStorage.setItem("futswap-acesso", "1"); setCompra(null); setMarcadas([]); setEtapa(1); router.push("/"); }, [router]);
@@ -118,9 +118,9 @@ export default function Planos() {
         <section ref={palco} className="palco" aria-label="Prévia">
           <AnimatePresence initial={false}>
             <motion.div key={exemplo ? demo.id : `${cena}:${vista}`} className="palco-quadro" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }}>
-              <img className="palco-fundo" src={miniatura(imagemDe(exemplo ? `${demo.id}:flamengo` : `${cena}:${vista}`))} alt="" />
+              <img className="palco-fundo" src={exemplo ? `/videos/${demo.id}.jpg` : miniatura(imagemDe(`${cena}:${vista}`))} alt="" />
               {exemplo
-                ? <video className="palco-foto" src={`/videos/${demo.id}.mp4`} poster={miniatura(imagemDe(`${demo.id}:flamengo`))} aria-label={`Demonstração: ${demo.nome}`} autoPlay muted loop playsInline />
+                ? <video className="palco-foto" src={`/videos/${demo.id}.mp4`} poster={`/videos/${demo.id}.jpg`} aria-label={`Demonstração: ${demo.nome}`} autoPlay muted loop playsInline />
                 : <img className="palco-foto" src={imagemDe(`${cena}:${vista}`)} alt={tipo.nome} />}
             </motion.div>
           </AnimatePresence>

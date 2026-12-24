@@ -21,6 +21,9 @@ def test_specs_use_values_the_workers_accept():
             assert t.experience.type == "image"
             assert t.spec.model in IMAGE_GPUS
             assert t.spec.width % 32 == 0 and t.spec.height % 32 == 0
+        elif isinstance(t.spec, catalog.ClipSpec):
+            assert t.experience.type == "video" and 1 <= t.spec.seconds <= 10
+            assert t.spec.preview.width % 32 == 0 and t.spec.preview.height % 32 == 0
         else:
             assert t.experience.type == "video"
             assert t.spec.mode in MODES and t.spec.resolution in RESOLUTIONS

@@ -123,7 +123,7 @@ class Worker(threading.Thread):
         )
         slug, text = job["experience_slug"], job["inputs_text"]
         if job["stage"] == "preview":
-            req = catalog.build_preview_request(order_id, slug, text, person)
+            req = catalog.build_preview_request(order_id, slug, text, person, job.get("club"))
             req.seed = job["attempts"] - 1  # cada nova prévia sai diferente
         else:
             if job["preview_path"]:  # anima a imagem que o cliente aprovou, não a selfie
@@ -194,11 +194,6 @@ def get_experience(slug: str) -> Experience:
 
 
 # Biblioteca de reações prontas
-
-@router.get("/sales")
-def sales(request: Request) -> dict[str, int]:
-    return request.app.state.store.sales()
-
 
 @router.get("/library")
 def list_library() -> list[dict[str, Any]]:
@@ -438,8 +433,11 @@ def create_order(
         raise HTTPException(422, "Experiência ainda não disponível.")
     if body.accepted_terms_version != TERMS_VERSION:
         raise HTTPException(422, "Versão do termo desatualizada; recarregue a página.")
-    if set(body.inputs) - {"text"}:
+    if set(body.inputs) - {"text", "club"}:
         raise HTTPException(422, "Entrada desconhecida no pedido.")
+    club = body.inputs.get("club") or None
+    if club is not None and club not in catalog.CLUB_SHIRTS:
+        raise HTTPException(422, "Time desconhecido.")
     if len(text) > catalog.MAX_TEXT:
         raise HTTPException(422, f"Texto com mais de {catalog.MAX_TEXT} caracteres.")
     if text and moderation.is_blocked(text):
@@ -463,7 +461,7 @@ def create_order(
             "id": order_id, "idempotency_key": idempotency_key, "request_hash": fingerprint,
             "experience_slug": body.experience_slug, "status": "queued", "inputs_text": text or None,
             "upload_id": body.upload_id, "terms_version": body.accepted_terms_version,
-            "accepted_at": t, "consent": body.consent, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
+            "accepted_at": t, "consent": body.consent, "club": club, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
             "created_at": t, "updated_at": t, "expires_at": later(t),
             "wallet_id": wallet_id, "stage": stage, "photo": int(experience.type != "video"),
         },
