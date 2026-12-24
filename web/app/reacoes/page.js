@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useState } from "react";
 import { MotionConfig, motion } from "motion/react";
-import { capaDe, oferta, reacoes, reais } from "../config";
+import { capaDe, miniatura, oferta, reacoes, reais } from "../config";
 import { gerenciaAssinatura } from "../api-cliente";
 import { CopiaLink } from "../acesso";
 import Galeria, { comprarReacao, donaDe, useReacoes } from "../galeria";
@@ -12,6 +12,13 @@ const PLANOS = "/reacoes/planos";
 const situacoes = ["Gol aos 49 do segundo tempo?", "O VAR anulou de novo?", "O rival foi rebaixado?", "Bola na trave na final?"];
 const destaques = ["bia-var", "nando-trave", "cida-campeao"];
 const previa = (id) => `/v1/library/${id}/preview`;
+// o torcedor com a camisa de cada time, intercalado com as reações no carrossel
+const torcedor = [["flamengo", "arquibancada"], ["corinthians", "camisa"], ["palmeiras", "comemoracao"], ["saopaulo", "camisa"], ["santos", "arquibancada"], ["flamengo", "camisa"], ["palmeiras", "camisa"], ["santos", "camisa"]]
+  .map(([time, cena]) => ({ href: `/planos?plano=avulso&cena=${cena}&time=${time}&formato=foto`, img: miniatura(`/cenas/${time}/${cena}.jpg`) }));
+// uma foto do torcedor a cada duas reações; enquanto a biblioteca carrega, só as fotos
+const intercala = (reacoesProntas) => reacoesProntas.length
+  ? torcedor.flatMap((foto, i) => [foto, ...reacoesProntas.slice(i * 2, i * 2 + 2)])
+  : torcedor;
 // um rosto por personagem
 const personagens = [...new Map(reacoes.map((r) => [r.persona, r])).values()];
 
@@ -66,9 +73,9 @@ export default function Reacoes() {
           </section>
         ) : (<>
         <div className="capa">
-          {temVideo ? <Carrossel itens={prontos.map((r) => ({ href: comprarReacao(r.id), img: capaDe(r.id) }))} /> : <div className="peixe" aria-hidden="true" />}
+          <Carrossel itens={intercala(prontos.map((r) => ({ href: comprarReacao(r.id), img: capaDe(r.id) })))} />
           <section className="capa-texto">
-            <Manchete linhas={["A reação que o seu post precisa", "já está gravada."]} />
+            <Manchete linhas={["Crie os vídeos de futebol", "que você jamais conseguiria gravar."]} />
             <div className="mx-auto mt-6 max-w-2xl text-[18px] leading-relaxed text-ink-2">
               <Frases lista={situacoes} />
               <p className="mt-2">Vídeos de torcedores fictícios, gerados por IA, para a sua página de futebol. Assine e use todos ou pague só o que quiser.</p>
