@@ -48,9 +48,19 @@ image = (
 )
 
 
+@app.function(image=image, volumes={"/weights": weights}, timeout=900, retries=0)
+def baixar() -> None:
+    """Baixa os pesos em CPU, para a GPU não ficar parada esperando."""
+    from huggingface_hub import snapshot_download
+
+    # O arquivo único na raiz repete o transformer; o Diffusers não o usa.
+    snapshot_download(MODEL, revision=REVISION, ignore_patterns=["flux-2-klein-4b.safetensors"])
+    weights.commit()
+
+
 @app.function(
     image=image, gpu=GPU, volumes={"/weights": weights}, memory=16384,
-    timeout=600, max_containers=1, scaledown_window=2, retries=0,
+    timeout=420, max_containers=1, scaledown_window=2, retries=0,
 )
 def gerar(foto: bytes | None) -> tuple[dict[str, bytes], dict]:
     import torch
@@ -59,10 +69,9 @@ def gerar(foto: bytes | None) -> tuple[dict[str, bytes], dict]:
 
     inicio = time.monotonic()
     pipe = Flux2KleinPipeline.from_pretrained(MODEL, revision=REVISION, torch_dtype=torch.bfloat16)
-    weights.commit()
     # Offload por componente: os pesos somam 16 GB e a GPU tem 24 GB.
     pipe.enable_model_cpu_offload()
-    tempos = {"download_e_carga_s": round(time.monotonic() - inicio, 1)}
+    tempos = {"carga_s": round(time.monotonic() - inicio, 1)}
 
     saidas: dict[str, bytes] = {}
 
@@ -94,6 +103,7 @@ def gerar(foto: bytes | None) -> tuple[dict[str, bytes], dict]:
 
 @app.local_entrypoint()
 def main(foto: str = ""):
+    baixar.remote()
     saidas, tempos = gerar.remote(Path(foto).read_bytes() if foto else None)
     destino = Path("artifacts/teste1") / time.strftime("%Y%m%d-%H%M%S")
     destino.mkdir(parents=True)
