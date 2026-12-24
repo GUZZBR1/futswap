@@ -15,6 +15,25 @@ const esperando = ["queued", "processing"];
 const semAssinatura = () => () => {};
 const temVoz = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
+// Espera do vídeo: a cena escolhida ao fundo e uma barra estimada pelo tempo desde o pedido (nunca chega a 100%).
+function Carregando({ cena, desde, animando }) {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setAgora(Date.now()), 500); return () => clearInterval(id); }, []);
+  const segundos = desde ? Math.max(0, (agora - Date.parse(desde)) / 1000) : 0;
+  const parte = Math.round(95 * (1 - Math.exp(-segundos / 90)));
+  return (
+    <div className="espera" role="status">
+      {cena && <img src={cena} alt="" />}
+      <div className="espera-meio">
+        <i className="espera-bola" aria-hidden="true">⚽</i>
+        <b>{animando ? "Gravando o seu vídeo" : "Montando a sua cena"}</b>
+        <span className="espera-barra" aria-hidden="true"><i style={{ width: `${Math.max(6, parte)}%` }} /></span>
+        <small>Pode levar alguns minutos. Deixe esta tela aberta.</small>
+      </div>
+    </div>
+  );
+}
+
 export default function Compositor({ onSair }) {
   const [texto, setTexto] = useState("");
   const [cenas, setCenas] = useState([]);
@@ -25,6 +44,7 @@ export default function Compositor({ onSair }) {
   const [pedido, setPedido] = useState(null); // { id, token }
   const [estado, setEstado] = useState(null); // pedido como a API devolve
   const [midia, setMidia] = useState(null); // { url, video }
+  const [animando, setAnimando] = useState(false); // a imagem ficou pronta e o vídeo está sendo feito
   const [saldo, setSaldo] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
@@ -51,17 +71,30 @@ export default function Compositor({ onSair }) {
   useEffect(() => () => { if (foto) URL.revokeObjectURL(foto.url); }, [foto]);
   useEffect(() => () => { if (midia) URL.revokeObjectURL(midia.url); }, [midia]);
 
-  // acompanha o pedido até a prévia, o resultado ou a falha
+  // acompanha o pedido até o resultado ou a falha
   const rodando = !estado || esperando.includes(estado.status);
   useEffect(() => {
     if (!pedido || !rodando) return;
     let vivo = true;
+    let conferindo = false; // uma consulta por vez, para não mandar animar duas vezes
     const confere = async () => {
+      if (conferindo) return;
+      conferindo = true;
       try {
-        const o = await (await api(`/orders/${pedido.id}`, { token: pedido.token })).json();
+        let o = await (await api(`/orders/${pedido.id}`, { token: pedido.token })).json();
         if (!vivo) return;
+        // a imagem é etapa interna: assim que fica pronta, já manda animar
+        if (o.status === "preview_ready") {
+          setAnimando(true);
+          try {
+            o = await (await api(`/orders/${pedido.id}/approve`, { method: "POST", token: pedido.token })).json();
+          } catch (e) {
+            if (vivo) setErro(e.message); // fica o botão para tentar de novo
+          }
+          if (!vivo) return;
+        }
         if (!esperando.includes(o.status)) {
-          const caminho = o.previewUrl || o.result?.media.url;
+          const caminho = o.result?.media.url;
           if (caminho) {
             const url = await arquivo(caminho, pedido.token);
             if (vivo) setMidia({ url, video: !!o.result?.media.mime.startsWith("video/") });
@@ -72,6 +105,8 @@ export default function Compositor({ onSair }) {
         if (vivo) setEstado(o);
       } catch (e) {
         if (vivo) setErro(e.message);
+      } finally {
+        conferindo = false;
       }
     };
     confere(); // resultado já pronto abre na hora
@@ -85,6 +120,7 @@ export default function Compositor({ onSair }) {
     setEstado(null);
     setMidia(null);
     setFoto(null);
+    setAnimando(false);
   }
 
   async function executa(acao) {
@@ -117,7 +153,7 @@ export default function Compositor({ onSair }) {
     setPedido(novo);
   }));
 
-  // aprovar a prévia, pedir outra ou tentar de novo
+  // animar (se o envio automático falhou) ou tentar de novo
   const age = (acao) => executa(async () => {
     const o = await (await api(`/orders/${pedido.id}/${acao}`, { method: "POST", token: pedido.token })).json();
     setMidia(null);
@@ -149,7 +185,7 @@ export default function Compositor({ onSair }) {
   return (
     <motion.section className="estudio" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
       <p className="selo">{saldo ? `${saldo.credits} ${saldo.credits === 1 ? "crédito" : "créditos"}` : "✓ Estúdio liberado"}</p>
-      <h1>O que você quer viver?<span>Escolha a cena, envie sua foto e aprove o resultado.</span></h1>
+      {!pedido && <h1>O que você quer viver?<span>Escolha a cena e envie sua foto.</span></h1>}
 
       {!pedido && (
         <>
@@ -161,7 +197,7 @@ export default function Compositor({ onSair }) {
                 <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
               </label>
               {voz && <button className={`redondo ${ouvindo ? "ativo" : ""}`} onClick={ditar} aria-pressed={ouvindo} aria-label="Falar">🎤</button>}
-              <button className="btn-shine gerar" disabled={!atual || ocupado} onClick={criar}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Ver prévia" : "Criar"}</button>
+              <button className="btn-shine gerar" disabled={!atual || ocupado} onClick={criar}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Gerar vídeo" : "Criar"}</button>
             </div>
           </div>
           {avisa && falta && <p className="erro" role="alert">{falta}</p>}
@@ -188,15 +224,9 @@ export default function Compositor({ onSair }) {
 
       {pedido && (
         <div className="resultado cromo" aria-live="polite">
-          {midia && (midia.video ? <video src={midia.url} controls autoPlay loop muted playsInline /> : <img src={midia.url} alt={status === "preview_ready" ? "Prévia" : "Resultado"} />)}
-          {rodando && <p>{estado ? "Montando a cena…" : "Abrindo o seu resultado…"}</p>}
-          {status === "preview_ready" && (
-            <>
-              <p>Gostou desta imagem? Só ela será animada.</p>
-              <button className="btn-shine grande" disabled={ocupado} onClick={() => age("approve")}>Animar esta (1 crédito)</button>
-              {estado.previewsRemaining > 0 && <button className="sair" disabled={ocupado} onClick={() => age("preview")}>Gerar outra imagem (restam {estado.previewsRemaining})</button>}
-            </>
-          )}
+          {midia && (midia.video ? <video src={midia.url} controls autoPlay loop muted playsInline /> : <img src={midia.url} alt="Resultado" />)}
+          {(rodando || (status === "ready" && !midia)) && <Carregando cena={atual || estado ? miniatura(`/cenas/${time}/${(estado?.experienceSlug || atual.slug).slice(6)}.jpg`) : null} desde={estado?.createdAt} animando={animando} />}
+          {status === "preview_ready" && <button className="btn-shine grande" disabled={ocupado} onClick={() => age("approve")}>Gerar o vídeo</button>}
           {status === "ready" && midia && <p><a href={midia.url} download={midia.video ? "futswap.mp4" : "futswap.png"}>Baixar</a> · gerado por IA</p>}
           {status === "failed" && (
             <>
