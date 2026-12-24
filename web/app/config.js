@@ -5,18 +5,34 @@ export const oferta = {
   demo: true,
   vendidos: 117,
   online: 4, // usado só no demo; fora dele a página conta os visitantes de verdade
-  precos: [49, 70, 97, 147, 197, 247, 297, 397, 497],
-  vagas: [10, 10, 100, 30, 30, 30, 30, 30], // vagas por faixa (a última não acaba)
+  mensal: 29, // preço de exemplo do Passe Livre, por mês
+  avulso: { foto: 19, video: 39 }, // preços de exemplo de uma cena no plano individual
 };
 
-// Faixa de preço atual a partir do total vendido (usada na página e na cobrança)
-export function faixaDe(vendidos) {
-  let soma = 0;
-  for (let i = 0; i < oferta.vagas.length; i++) {
-    soma += oferta.vagas[i];
-    if (vendidos < soma) return { atual: i, restam: soma - vendidos };
-  }
-  return { atual: oferta.precos.length - 1, restam: null };
-}
+export const clubes = [["flamengo", "Flamengo"], ["corinthians", "Corinthians"], ["palmeiras", "Palmeiras"], ["saopaulo", "São Paulo"], ["santos", "Santos"], ["gremio", "Grêmio"]];
+export const cenas = [
+  { id: "estadio", nome: "De torcedor a jogador", tipo: "Entrada em campo" },
+  { id: "casa", nome: "Ídolo na sua casa", tipo: "Churrasco" },
+  { id: "contratacao", nome: "Anúncio de contratação", tipo: "Mercado da bola" },
+  { id: "campeao", nome: "Campeão por um dia", tipo: "Final" },
+];
+// plano individual: cada cena vende como foto e/ou vídeo
+export const catalogo = [
+  { id: "camisa", nome: "Você com a camisa do seu time" },
+  { id: "gol", nome: "Gol no estádio" },
+  { id: "arquibancada", nome: "Selfie na arquibancada" },
+  { id: "chute", nome: "Chute no gramado" },
+  ...cenas,
+  { id: "comemoracao", nome: "Comemoração" },
+  { id: "reacao", nome: "Reação irritada" },
+  { id: "parabens", nome: "Parabéns de craque" },
+];
+export const formatos = [["foto", "Foto"], ["video", "Vídeo"]];
+// cada item comprado é "cena:time:formato"
+export const imagemDe = (item) => { const [c, v] = item.split(":"); return `/cenas/${v}/${c}.jpg`; };
+export const miniatura = (url) => url.replace("/cenas/", "/cenas/mini/");
+export const precoDe = (item) => oferta.avulso[item.split(":")[2]];
+export const somaDe = (itens) => itens.reduce((t, i) => t + precoDe(i), 0);
+export const itemValido = (item) => catalogo.some((c) => clubes.some(([v]) => formatos.some(([f]) => `${c.id}:${v}:${f}` === item)));
 
-export const beneficios = ["Todas as cenas da biblioteca", "Cenas novas toda semana", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];
+export const beneficios = ["Todas as cenas, com o seu time", "Cenas novas toda semana", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];

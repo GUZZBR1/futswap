@@ -71,8 +71,8 @@ def wait_status(client, order_id, token, statuses, timeout=10):
 def test_full_flow_to_ready_and_result_download(client):
     catalog = client.get("/v1/experiences").json()
     assert [e["slug"] for e in catalog] == [
-        "gol-no-estadio", "selfie-na-arquibancada", "chute-no-gramado", "comemoracao-em-video",
-        "reacao-irritada",
+        "gol-no-estadio", "selfie-na-arquibancada", "chute-no-gramado", "camisa-do-seu-time",
+        "comemoracao-em-video", "reacao-irritada",
     ]
     assert "price" not in catalog[0] and "preview" not in catalog[0]
 

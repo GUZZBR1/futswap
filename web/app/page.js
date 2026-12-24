@@ -1,24 +1,16 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useMotionValueEvent, useInView } from "motion/react";
-import { beneficios, faixaDe, oferta } from "./config";
-import Compra from "./compra";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, MotionConfig, animate, motion, useAnimationFrame, useMotionValue, useMotionValueEvent, useInView, useReducedMotion } from "motion/react";
+import { catalogo, cenas, clubes, miniatura, oferta } from "./config";
+import Logo from "./logo";
 import Compositor from "./compositor";
-import Escada from "./escada";
 
+// anel no hover: [filete de dentro, anel de fora]
+const cores = { flamengo: ["#000", "#e30613"], corinthians: ["#000", "#fff"], palmeiras: ["#fff", "#006437"], saopaulo: ["#000", "#fe0000"], santos: ["#000", "#fff"], gremio: ["#000", "#0d80bf"] };
 const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
-const clubes = [["flamengo", "Flamengo"], ["corinthians", "Corinthians"], ["palmeiras", "Palmeiras"], ["saopaulo", "São Paulo"], ["santos", "Santos"], ["gremio", "Grêmio"]];
-const cenas = [
-  { id: "estadio", nome: "De torcedor a jogador", tipo: "Entrada em campo" },
-  { id: "casa", nome: "Ídolo na sua casa", tipo: "Churrasco" },
-  { id: "contratacao", nome: "Anúncio de contratação", tipo: "Mercado da bola" },
-  { id: "campeao", nome: "Campeão por um dia", tipo: "Final" },
-];
 const H2 = "px-4 text-center text-[38px] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-[60px]";
 const src = (id) => `/cenas/${id}.jpg`;
-
-const Comprando = createContext(() => {});
 
 // acesso guardado só neste navegador: é protótipo, não é controle de acesso
 const CHAVE = "futswap-acesso";
@@ -30,9 +22,6 @@ function guardaAcesso(v) {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
-const { atual, restam } = faixaDe(oferta.vendidos);
-const preco = oferta.precos[atual];
-const proximo = oferta.precos[atual + 1];
 
 function Aparece({ children, className, delay = 0, ...p }) {
   return (
@@ -44,8 +33,9 @@ function Aparece({ children, className, delay = 0, ...p }) {
 
 function Letras({ texto }) {
   let i = 0;
+  const ultima = texto.replaceAll(" ", "").length - 1;
   return (
-    <span className="rola">
+    <span className="rola" onPointerEnter={(e) => e.currentTarget.classList.add("rolando")} onAnimationEnd={(e) => { if (+e.target.parentElement.style.getPropertyValue("--i") === ultima) e.currentTarget.classList.remove("rolando"); }}>
       <span className="leitor">{texto}</span>
       {texto.split(" ").map((palavra, p) => (
         <span key={p} aria-hidden="true">
@@ -69,6 +59,30 @@ const inclina = {
   onPointerLeave: (e) => { e.currentTarget.style.rotate = "none"; },
 };
 
+// links internos descem devagar, com começo e fim suaves; rolar com o dedo ou o mouse cancela
+function useRolagemSuave() {
+  useEffect(() => {
+    let anima;
+    const para = () => anima?.stop();
+    const clique = (e) => {
+      const a = e.target.closest?.('a[href^="#"]');
+      if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const href = a.getAttribute("href");
+      const alvo = href === "#" ? null : document.getElementById(href.slice(1));
+      if (href !== "#" && !alvo) return;
+      e.preventDefault();
+      para();
+      const fim = alvo ? alvo.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(alvo).scrollMarginTop) || 0) : 0;
+      const duration = Math.min(1.8, Math.max(1.2, Math.abs(fim - scrollY) / 2200));
+      anima = animate(scrollY, fim, { duration, ease: [0.65, 0, 0.35, 1], onUpdate: (top) => window.scrollTo({ top, behavior: "instant" }) });
+    };
+    document.addEventListener("click", clique);
+    addEventListener("wheel", para, { passive: true });
+    addEventListener("touchstart", para, { passive: true });
+    return () => { para(); document.removeEventListener("click", clique); removeEventListener("wheel", para); removeEventListener("touchstart", para); };
+  }, []);
+}
+
 function Titulo({ a, b, className = H2 }) {
   return <Aparece><h2 className={className}><Letras texto={a} /><br /><span className="text-ink-3"><Letras texto={b} /></span></h2></Aparece>;
 }
@@ -83,25 +97,15 @@ function Numero({ valor }) {
 }
 
 function Botao({ children, className = "h-12 px-6 text-[15px] w-full sm:w-auto" }) {
-  const comprar = useContext(Comprando);
   return (
-    <motion.button type="button" onClick={comprar} whileTap={{ scale: 0.96 }} className={`cursor-pointer btn-shine inline-flex items-center justify-center gap-1.5 rounded-full font-medium ${className}`}>
+    <motion.a href="/planos" whileTap={{ scale: 0.96 }} className={`btn-shine inline-flex items-center justify-center gap-1.5 rounded-full font-medium ${className}`}>
       {children}
-    </motion.button>
+    </motion.a>
   );
 }
 const Secundario = ({ href, children, className = "w-full sm:w-auto" }) => (
   <a href={href} className={`btn-shine-light inline-flex h-12 items-center justify-center gap-1.5 rounded-full px-6 text-[15px] font-medium ${className}`}>{children}</a>
 );
-
-function Logo() {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <svg viewBox="0 0 32 32" className="size-[24px]" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#16ad66" /><path d="M9 13h12l-3.5-3.5M23 19H11l3.5 3.5" fill="none" stroke="#f2f2ee" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      <span className="text-[16px] font-semibold tracking-tight">FutSwap</span>
-    </span>
-  );
-}
 
 function Online() {
   const [n, setN] = useState(oferta.demo ? oferta.online : null);
@@ -122,23 +126,135 @@ function Online() {
   );
 }
 
+// cenas passando no fundo, como numa lente olho de peixe: normais no meio, abertas nas bordas
+const ABRE = 0.28;
+// alterna cena e time (7 e 5 não têm divisor comum, então a dupla não se repete); o Grêmio entra quando as imagens dele ficarem prontas
+const mostruario = Array.from({ length: 20 }, (_, i) => `${clubes[i % 5][0]}/${catalogo[i % 7].id}`);
+// leva ao pagamento com a cena e o time já marcados
+const comprarCena = (cena, time = "flamengo", formato = "foto") => `/planos?plano=avulso&cena=${cena}&time=${time}&formato=${formato}`;
+
 function Carrossel() {
-  const lista = [...cenas, ...cenas];
+  const ref = useRef(null);
+  const t = useRef(0);
+  const parado = useReducedMotion();
+  const naTela = useInView(ref);
+  useAnimationFrame((_, delta) => {
+    const el = ref.current;
+    if (!naTela && t.current) return;
+    const meio = el.clientWidth / 2;
+    const largura = el.firstChild.offsetWidth;
+    const passo = largura + 12;
+    const total = passo * mostruario.length;
+    if (!parado) t.current += Math.min(delta, 50) * 0.035;
+    [...el.children].forEach((c, i) => {
+      const x = ((((i * passo - t.current) % total) + total) % total) - total / 2;
+      const u = x / meio; // -1 e 1 são as bordas da tela
+      c.style.transform = `translate(-50%, -50%) translateX(${meio * (u + ABRE * u ** 3)}px) perspective(900px) rotateY(${-u * 24}deg) scale(${1 + 3 * ABRE * u * u})`;
+      c.style.visibility = Math.abs(u) > 1.6 ? "hidden" : "visible";
+    });
+  });
   return (
-    <div className="group overflow-hidden [mask-image:linear-gradient(to_right,transparent,#000_5%,#000_95%,transparent)]">
-      <div className="flex w-max animate-[marquee_45s_linear_infinite] group-hover:[animation-play-state:paused]">
-        {[...lista, ...lista].map((c, i) => (
-          <div key={i} className="w-[172px] shrink-0 pr-3 sm:w-[224px]">
-            <motion.div whileHover={{ y: -8 }} {...inclina} className="overflow-hidden rounded-2xl bg-card ring-1 ring-line">
-              <div className="cromo relative isolate aspect-[9/16] overflow-hidden bg-hover"><img className="foto zoom" src={src(c.id)} alt={c.nome} /></div>
-              <div className="p-3">
-                <div className="truncate text-[15px] font-semibold">{c.nome}</div>
-                <div className="truncate text-[13px] text-ink-2">{c.tipo}</div>
-              </div>
-            </motion.div>
-          </div>
-        ))}
-      </div>
+    <div ref={ref} className="peixe" aria-hidden="true">
+      {mostruario.map((id) => (
+        <a key={id} href={comprarCena(...id.split("/").reverse())} tabIndex={-1}>
+          <img className="foto" src={miniatura(src(id))} alt="" decoding="async" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+// vídeo mudo em repetição; a foto do mesmo quadro segura o lugar enquanto carrega
+function Clipe({ id, nome, style }) {
+  const ref = useRef(null);
+  const perto = useInView(ref, { margin: "200px" });
+  useEffect(() => { if (perto) ref.current.play().catch(() => {}); else ref.current.pause(); }, [perto]);
+  return <video ref={ref} className="foto" style={style} src={`/videos/${id}.mp4`} poster={miniatura(src(`flamengo/${id}`))} aria-label={nome} muted loop playsInline preload="none" />;
+}
+
+const frases = {
+  flamengo: "O manto rubro-negro em você, do jeito que a Nação gosta.",
+  corinthians: "Vista a camisa da Fiel e entre no jogo.",
+  palmeiras: "O verde do Verdão, sob os refletores.",
+  saopaulo: "As três cores no peito, direto do Tricolor.",
+  santos: "O branco do Peixe, o mesmo que fez história.",
+  gremio: "Azul, preto e branco: imortal como você.",
+};
+
+// roda vista de fora: quem está na frente fica maior, quem vai para os lados sobe, encolhe e escurece
+const VOLTA = [...clubes, ...clubes, ...clubes];
+const FATIA = (2 * Math.PI) / VOLTA.length;
+// a roda sempre alcança as duas bordas da tela
+const raioDe = (el) => Math.max(el.firstChild.offsetWidth * 3.15, el.clientWidth * 0.56);
+function Camisas() {
+  const ref = useRef(null);
+  const giro = useRef(null);
+  const mao = useRef({ x: null, andou: 0, parada: false });
+  const mouse = useRef({ carta: null, x: 0, y: 0 }); // carta sob o mouse e onde ele está nela, de -1 a 1
+  const vira = useRef(VOLTA.map(() => [0, 0, 0]));
+  const parado = useReducedMotion();
+  const naTela = useInView(ref);
+  useAnimationFrame((_, delta) => {
+    const el = ref.current;
+    if (!naTela && giro.current !== null) return;
+    giro.current ??= 0;
+    if (!parado && !mao.current.parada && mao.current.x === null) giro.current += Math.min(delta, 50) * 0.00009;
+    const largura = el.firstChild.offsetWidth;
+    const raio = raioDe(el);
+    [...el.children].forEach((c, i) => {
+      const a = Math.atan2(Math.sin(i * FATIA - giro.current), Math.cos(i * FATIA - giro.current));
+      const frente = Math.cos(a);
+      // atrás da roda: não desenha
+      if (frente < 0.12) { c.style.visibility = "hidden"; return; }
+      // a carta vira de leve na direção do mouse e volta macio quando ele sai
+      const m = mouse.current;
+      const alvo = m.carta === c && !parado ? [m.x, m.y, 1] : [0, 0, 0];
+      const v = vira.current[i];
+      const passo = 1 - Math.exp(-Math.min(delta, 50) / 110);
+      alvo.forEach((q, k) => { v[k] += (q - v[k]) * passo; });
+      c.style.transform = `translate(-50%, -50%) translate(${Math.sin(a) * raio}px, ${(frente - 1) * largura * 0.32}px) rotateZ(${-Math.sin(a) * 7}deg) perspective(900px) rotateY(${a * 50 + v[0] * 14}deg) rotateX(${-v[1] * 9}deg) scale(${0.5 + 0.55 * frente + v[2] * 0.03})`;
+      c.style.zIndex = Math.round(frente * 100);
+      c.style.visibility = "visible";
+      c.style.setProperty("--sombra", Math.min(0.85, (1 - frente) * 1.1));
+    });
+  });
+  const solta = () => { mao.current.x = null; };
+  return (
+    <div
+      ref={ref}
+      className="roda"
+      onPointerLeave={() => { solta(); mouse.current.carta = null; }}
+      onPointerDown={(e) => { mao.current.x = e.clientX; mao.current.andou = 0; }}
+      onPointerMove={(e) => {
+        if (e.pointerType === "mouse") {
+          const carta = e.target.closest(".camisa");
+          const r = carta?.getBoundingClientRect();
+          mouse.current = r ? { carta, x: ((e.clientX - r.left) / r.width) * 2 - 1, y: ((e.clientY - r.top) / r.height) * 2 - 1 } : { carta: null, x: 0, y: 0 };
+        }
+        const m = mao.current;
+        if (m.x === null) return;
+        const d = e.clientX - m.x;
+        m.x = e.clientX;
+        m.andou += Math.abs(d);
+        giro.current -= d / raioDe(ref.current);
+      }}
+      onPointerUp={solta}
+      onPointerCancel={solta}
+      onFocus={(e) => { mao.current.parada = e.target.matches(":focus-visible"); }}
+      onBlur={() => { mao.current.parada = false; }}
+      onDragStart={(e) => e.preventDefault()}
+      onClickCapture={(e) => { if (mao.current.andou > 8) e.preventDefault(); }}
+    >
+      {VOLTA.map(([v, nome], i) => (
+        <a key={i} className="camisa" href={comprarCena("camisa", v)} aria-hidden={i >= clubes.length || undefined} tabIndex={i >= clubes.length ? -1 : undefined}>
+          <img className="foto" src={src(`${v}/camisa`)} alt={`Você com a camisa do ${nome}`} loading="lazy" />
+          <span className="rodape-card">
+            <img src={`/clubes/${v}.png`} alt="" />
+            <b>{nome}</b>
+            <small>{frases[v]}</small>
+          </span>
+        </a>
+      ))}
     </div>
   );
 }
@@ -149,7 +265,7 @@ function Comparador() {
     <figure>
       <div className={`cromo relative aspect-[9/16] overflow-hidden rounded-[22px] bg-hover ring-1 sm:rounded-[28px] ${borda}`}>
         <AnimatePresence initial={false}>
-          <motion.img key={img} className="foto" src={src(img)} alt={selo} initial={{ opacity: 0, scale: 1.12 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} />
+          <motion.img key={img} loading="lazy" className="foto" src={src(img)} alt={selo} initial={{ opacity: 0, scale: 1.12 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} />
         </AnimatePresence>
         <span className="absolute top-2.5 left-2.5 z-10 rounded-full bg-black/60 px-2.5 py-1 text-[11.5px] font-medium text-white backdrop-blur-sm sm:text-[12.5px]">{selo}</span>
       </div>
@@ -160,12 +276,14 @@ function Comparador() {
     <div className="mx-auto mt-14 max-w-[680px]">
       <div className="grid grid-cols-2 gap-3 sm:gap-4">
         {lado("selfie", "Sua foto", "Uma selfie comum.", "ring-line")}
-        {lado(cenas[i].id, "FutSwap", `${cenas[i].nome}. Gerado por IA.`, "ring-brand/60")}
+        <a href={comprarCena(cenas[i].id)} aria-label={`Comprar ${cenas[i].nome}`}>
+          {lado(`flamengo/${cenas[i].id}`, "FutSwap", `${cenas[i].nome}. Gerado por IA.`, "ring-brand/60")}
+        </a>
       </div>
       <div className="mt-8 flex justify-center gap-2 sm:gap-2.5" role="tablist" aria-label="Cenas">
         {cenas.map((c, k) => (
           <button key={c.id} role="tab" aria-selected={i === k} aria-label={c.nome} onClick={() => setI(k)} className={`cursor-pointer w-[56px] overflow-hidden rounded-xl bg-card ring-1 transition-opacity sm:w-[68px] ${i === k ? "ring-brand" : "opacity-55 ring-line hover:opacity-100"}`}>
-            <img className="aspect-[3/4] w-full object-cover" src={src(c.id)} alt="" />
+            <img className="aspect-[3/4] w-full object-cover" src={miniatura(src(`flamengo/${c.id}`))} alt="" loading="lazy" />
           </button>
         ))}
       </div>
@@ -189,10 +307,10 @@ function Clubes() {
         <div className="text-[17px] font-semibold">Torcida do {clubes[i][1]}</div>
         <motion.div key={i} tabIndex={0} role="group" aria-label="Cenas do clube" className="mt-4 flex snap-x gap-2.5 overflow-x-auto pb-1" initial="o" animate="v" variants={{ v: { transition: { staggerChildren: 0.08 } } }}>
           {cenas.map((c) => (
-            <motion.div key={c.id} variants={{ o: { opacity: 0, x: 30 }, v: { opacity: 1, x: 0 } }} className="cromo relative aspect-[9/16] w-[150px] shrink-0 snap-start overflow-hidden rounded-2xl bg-hover sm:w-[176px] lg:w-[258px]">
-              <img className="foto" src={src(c.id)} alt="" />
+            <motion.a key={c.id} href={`/planos?plano=avulso&cena=${c.id}&time=${clubes[i][0]}`} variants={{ o: { opacity: 0, x: 30 }, v: { opacity: 1, x: 0 } }} className="cromo relative aspect-[9/16] w-[150px] shrink-0 snap-start overflow-hidden rounded-2xl bg-hover sm:w-[176px] lg:w-[258px]">
+              <img className="foto" loading="lazy" src={src(`${clubes[i][0]}/${c.id}`)} alt={`${c.nome}, camisa do ${clubes[i][1]}`} />
               <span className="rodape-card text-[14px]">{c.nome}</span>
-            </motion.div>
+            </motion.a>
           ))}
         </motion.div>
       </div>
@@ -202,19 +320,16 @@ function Clubes() {
 
 export default function Home() {
   const [n, setN] = useState(0);
-  const [compra, setCompra] = useState(null); // null = fechada
   const liberado = useSyncExternalStore(assina, () => localStorage.getItem(CHAVE) === "1", () => false);
-  const comprar = useCallback(() => setCompra({}), []);
-  const fechar = useCallback(() => setCompra(null), []);
-  const liberar = useCallback(() => { setCompra(null); guardaAcesso(true); }, []);
-
-  // volta do Stripe quando o meio de pagamento redireciona
+  useRolagemSuave();
+  const [passou, setPassou] = useState(false);
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get("session_id");
-    if (!id) return;
-    const t = setTimeout(() => { history.replaceState(null, "", location.pathname); setCompra({ sessao: id }); });
-    return () => clearTimeout(t);
-  }, []);
+    const botao = document.querySelector('.capa-texto a[href="/planos"]');
+    if (!botao) return;
+    const ver = new IntersectionObserver(([e]) => setPassou(!e.isIntersecting && e.boundingClientRect.top < 0));
+    ver.observe(botao);
+    return () => ver.disconnect();
+  }, [liberado]);
 
   useEffect(() => {
     const id = setInterval(() => setN((i) => (i + 1) % perguntas.length), 3000);
@@ -223,15 +338,13 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <Comprando.Provider value={comprar}>
       <header className="fixed inset-x-0 top-[calc(12px+var(--sale-h))] z-40 px-3">
         <motion.div initial={{ y: -80 }} animate={{ y: 0 }} className="glass mx-auto flex h-14 max-w-[1080px] items-center gap-2 rounded-full pr-2 pl-4 sm:gap-4 sm:pl-5">
           <a className="shrink-0" href="#"><Logo /></a>
           {liberado ? <span className="selo ml-auto">✓ Liberado</span> : (
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <a className="px-2 py-2 text-[13.5px] text-ink-2 hover:text-ink max-sm:hidden sm:px-2.5" href="#preco">Entrar</a>
             <a className="btn-shine-light rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap max-sm:hidden" href="#viral">Demo grátis</a>
-            <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href="#preco">Quero o FutSwap</a>
+            <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href="/planos">Quero o FutSwap</a>
           </div>
           )}
         </motion.div>
@@ -239,8 +352,9 @@ export default function Home() {
 
       <main className="mx-auto max-w-[1400px] px-4 pt-[calc(92px+var(--sale-h))] pb-24 sm:px-6">
         {liberado ? <Compositor onSair={() => guardaAcesso(false)} /> : (<>
-        <div className="relative -mx-4 -mt-6 flex flex-col sm:-mx-6 sm:block">
-          <section className="px-4 pt-10 pb-14 text-center sm:px-6 sm:pt-28">
+        <div className="capa">
+          <Carrossel />
+          <section className="capa-texto">
             <h1 className="mx-auto max-w-[1200px] text-[40px] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-[52px] lg:text-[60px] xl:text-[72px]">
               {["Crie os vídeos de futebol", "que você jamais conseguiria gravar."].map((t, i) => (
                 <motion.span key={t} className={`block ${i ? "text-ink-3" : ""}`} initial={{ opacity: 0, y: 40, filter: "blur(10px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.8, delay: i * 0.18 }}><Letras texto={t} /></motion.span>
@@ -250,13 +364,13 @@ export default function Home() {
               <AnimatePresence mode="wait">
                 <motion.p key={n} className="text-ink" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>⚽ {perguntas[n]}</motion.p>
               </AnimatePresence>
-              <p className="mt-2">Envie uma foto e a IA coloca você dentro do jogo. Um pagamento único, centenas de possibilidades.</p>
+              <p className="mt-2">Envie uma foto e a IA coloca você dentro do jogo. Assine o seu time ou pague só a cena que quiser.</p>
             </div>
 
             <div className="mt-5 flex justify-center">
               <div className="group inline-flex flex-wrap items-center justify-center gap-3 text-[13.5px] leading-snug text-ink-3">
                 <span className="flex shrink-0">
-                  {clubes.map(([id, nome], i) => <img key={id} title={nome} alt={nome} src={`/clubes/${id}.png`} className={`relative size-8 rounded-[9px] object-contain ring-2 ring-bg transition-[margin] duration-200 ${i ? "-ml-3 group-hover:ml-1.5" : ""}`} style={{ zIndex: 6 - i, background: "#fff", padding: 3 }} />)}
+                  {clubes.map(([id, nome], i) => <a key={id} href={`/planos?plano=avulso&time=${id}`} title={nome} className={`time relative block size-8 rounded-[9px] ${i ? "-ml-3 group-hover:ml-1.5" : ""}`} style={{ zIndex: 6 - i, background: "#fff", padding: 3, "--c1": cores[id][0], "--c2": cores[id][1] }}><img className="size-full object-contain" alt={nome} src={`/clubes/${id}.png`} /></a>)}
                 </span>
                 <span>Seu jogador. Seu time. Sua imaginação.</span>
               </div>
@@ -265,26 +379,19 @@ export default function Home() {
             <div className="mt-9 flex justify-center">
               <div className="flex w-full max-w-[360px] flex-col gap-3 sm:inline-flex sm:w-auto sm:max-w-none">
                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                  <Botao>Liberar acesso por <span className="num">R${preco}</span></Botao>
+                  <Botao>Liberar acesso</Botao>
                   <Secundario href="#viral">Ver a transformação</Secundario>
                 </div>
                 <Secundario href="#cenas" className="w-full">Ver exemplos →</Secundario>
+                <a className="link-avulso" href="/planos?plano=avulso">Ou compre só uma cena, a partir de R${oferta.avulso.foto}</a>
               </div>
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2">
-              <motion.div animate={{ scale: [1, 1.035, 1] }} transition={{ duration: 2.4, repeat: Infinity }} className="inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 rounded-full bg-brand-soft px-5 py-2.5 ring-1 ring-brand/50">
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-ink" />
-                <span className="num text-[17px] leading-tight font-semibold text-ink sm:text-[19px]">{restam ? `Só ${restam} vagas por R$${preco}` : `Acesso por R$${preco}`}</span>
-                {proximo && <span className="num text-[14.5px] text-ink-2">depois R${proximo}</span>}
-              </motion.div>
               <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>
               <Online />
             </div>
-            <p className="mt-3 text-[13.5px] text-ink-3">Um pagamento, todas as cenas.</p>
-            <Escada precos={oferta.precos} atual={atual} />
           </section>
-          <section className="order-first pt-4 sm:order-none sm:pt-0"><Carrossel /></section>
         </div>
 
         <section id="cenas" className="scroll-mt-28 pt-36">
@@ -294,32 +401,26 @@ export default function Home() {
             <Aparece className="grande cromo relative overflow-hidden rounded-2xl bg-hover ring-1 ring-line">
               <img className="foto" src={src("selfie")} alt="Sua selfie" style={{ width: "55%" }} />
               <motion.div className="metade corte" initial={{ x: "60%" }} whileInView={{ x: 0 }} viewport={{ once: true }} transition={{ duration: 1.1, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}>
-                <img className="foto" src={src("estadio")} alt="Você como jogador" style={{ left: "38%", width: "62%" }} />
+                <Clipe id="estadio" nome="Você como jogador" style={{ left: "38%", width: "62%" }} />
               </motion.div>
               <span className="risco" />
               <span className="rodape-card text-[22px]">De torcedor a jogador</span>
+              <a className="toque" href={comprarCena("estadio", "flamengo", "video")} aria-label="Comprar De torcedor a jogador" />
             </Aparece>
             {cenas.slice(1).map((c, i) => (
               <Aparece key={c.id} delay={0.12 * (i + 1)} whileHover={{ y: -10 }} {...inclina} className="menor cromo relative overflow-hidden rounded-2xl bg-hover ring-1 ring-line">
-                <img className="foto zoom" src={src(c.id)} alt={c.nome} />
-                <motion.span className="play" animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 1.8, repeat: Infinity }}>▶</motion.span>
+                <Clipe id={c.id} nome={c.nome} />
                 <span className="rodape-card text-[15px]">{c.nome}</span>
+                <a className="toque" href={comprarCena(c.id, "flamengo", "video")} aria-label={`Comprar ${c.nome}`} />
               </Aparece>
             ))}
           </div>
           <p className="mt-4 text-center text-[13px] text-ink-3">Demonstrações geradas por IA.</p>
         </section>
 
-        <section className="pt-36">
-          <Titulo a="Resultados de quem posta." b="Os seus entram aqui." />
-          <div className="mx-auto mt-10 grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-4">
-            {[[534600, "visualizações"], [33200, "curtidas"], [405, "vídeos postados"], [6, "% de engajamento"]].map(([v, l], i) => (
-              <Aparece key={l} delay={i * 0.1} className="cromo rounded-2xl bg-card px-2 py-5 text-center ring-1 ring-line">
-                <div className="text-[24px] leading-none font-semibold tracking-[-0.03em] sm:text-[34px]"><Numero valor={v} /></div>
-                <div className="mt-2 text-[13px] text-ink-3">{l}</div>
-              </Aparece>
-            ))}
-          </div>
+        <section id="camisas" className="pt-36">
+          <div className="px-4"><Titulo a="Você com a camisa oficial" b="do seu time." /></div>
+          <Camisas />
         </section>
 
         <section className="pt-36">
@@ -328,7 +429,7 @@ export default function Home() {
             {["casa", "campeao"].map((id, i) => (
               <Aparece key={id} delay={i * 0.12} className="flex w-full max-w-[400px] flex-col rounded-2xl bg-card p-5 ring-1 ring-line">
                 <p className="text-[20px] leading-snug font-medium">“Espaço para a fala de um cliente real.”</p>
-                <img className="mt-4 w-full rounded-xl object-cover ring-1 ring-line" style={{ aspectRatio: "1" }} src={src(id)} alt="" />
+                <img loading="lazy" className="mt-4 w-full rounded-xl object-cover ring-1 ring-line" style={{ aspectRatio: "1" }} src={src(`flamengo/${id}`)} alt="" />
                 <p className="mt-3 text-[12.5px] text-ink-3">Nome e @ do cliente, com autorização.</p>
               </Aparece>
             ))}
@@ -343,55 +444,48 @@ export default function Home() {
 
         <section className="pt-36">
           <Titulo a="Seu clube, sua cena." b="Pronta para postar." />
-          <div className="mx-auto mt-14 grid max-w-4xl grid-cols-3 gap-2 px-4 sm:gap-3 sm:px-6">
-            {[["9:16", "formato de Reels e TikTok"], ["1", "foto para começar"], ["1x", "pagamento"]].map(([v, l], i) => (
-              <Aparece key={l} delay={i * 0.1} className="rounded-2xl bg-card px-2 py-5 text-center ring-1 ring-line sm:px-5">
-                <div className="num text-[24px] leading-none font-semibold tracking-[-0.03em] sm:text-[34px]">{v}</div>
-                <div className="mt-2 text-[12px] leading-snug text-ink-3 sm:text-[13.5px]">{l}</div>
-              </Aparece>
-            ))}
-          </div>
           <Clubes />
         </section>
 
         <section id="preco" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-36 sm:px-6">
-          <Titulo a="Pague uma vez." b="Jogue para sempre." />
-          <ol className="mx-auto mt-12 grid max-w-4xl grid-cols-2 gap-3 sm:[grid-template-columns:repeat(var(--steps),minmax(0,1fr))]" style={{ "--steps": 5 }}>
-            {oferta.precos.map((p, i) => (
-              <motion.li key={p} initial={{ y: 24 }} whileInView={{ y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.07 }} whileHover={{ y: -4 }} className={`rounded-[22px] px-3 py-5 text-center ${i === oferta.precos.length - 1 ? "max-sm:col-span-2" : ""} ${i === atual ? "cromo bg-card ring-1 ring-brand" : i < atual ? "bg-hover opacity-50" : "bg-hover"}`}>
-                <div className={`num text-[30px] leading-none font-semibold tracking-tight ${i < atual ? "line-through" : ""}`}>R${p}</div>
-                <div className="mt-2.5 text-[13px] text-ink-2">{oferta.vagas[i] ? `${oferta.vagas[i]} vagas` : "Preço final"}</div>
-                <div className={`mt-1 text-[12.5px] ${i === atual ? "text-brand-ink" : "text-ink-3"}`}>{i < atual ? "Esgotado" : i === atual ? (restam ? `restam ${restam}` : "agora") : i === atual + 1 ? "Próximo" : "Depois"}</div>
-              </motion.li>
-            ))}
-          </ol>
-          <p className="mx-auto mt-5 max-w-xl text-center text-[14.5px] leading-relaxed text-ink-2">Cada preço tem um número de vagas. Quando acabam, o preço sobe e não volta.</p>
-          <Aparece className="mx-auto mt-12 max-w-md">
-            <div className="cromo flex flex-col rounded-[28px] bg-card p-7 ring-1 ring-line">
-              <span className="text-[15px] font-semibold">Acesso vitalício</span>
-              <div className="mt-2 flex items-baseline gap-x-2"><span className="num text-[48px] leading-[52px] font-semibold tracking-tight">R${preco}</span><span className="text-[14px] text-ink-3">uma vez</span></div>
-              <ul className="mt-6 mb-7 space-y-2.5 text-[14.5px]">
-                {beneficios.map((t) => <li key={t} className="flex gap-2.5"><span className="text-brand">✓</span>{t}</li>)}
-              </ul>
-              <Botao className="h-10 px-5 text-[14px] w-full">Liberar acesso por R${preco}</Botao>
-            </div>
-          </Aparece>
+          <Titulo a="Escolha sua jogada." b="Todo mês ou lance a lance." />
+          <div className="escolha">
+            <a className="escolha-cartao destaque-passe" href="/planos">
+              <small>Passe Livre</small>
+              <b>R${oferta.mensal}<i> por mês</i></b>
+              <p>Todas as cenas do seu time. Cancele quando quiser.</p>
+              <span className="btn-shine">Ver o Passe Livre</span>
+            </a>
+            <a className="escolha-cartao" href="/planos?plano=avulso">
+              <small>Lance Avulso</small>
+              <b>R${oferta.avulso.foto}<i> a foto</i></b>
+              <p>Escolha a cena e o time. Pague só o que quiser.</p>
+              <span className="btn-shine-light">Escolher cenas</span>
+            </a>
+          </div>
         </section>
 
         <section className="px-4 pt-36 pb-10 text-center sm:px-6">
           <Titulo a="Seu próximo viral" b="começa no apito." className="mx-auto max-w-2xl text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[60px]" />
-          <div className="mt-9 flex justify-center"><Botao>Liberar acesso por R${preco}</Botao></div>
+          <div className="mt-9 flex justify-center"><Botao>Liberar acesso</Botao></div>
         </section>
 
-        <footer className="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-line py-8 text-[12.5px] text-ink-3">
-          <span>FutSwap</span><span>Conteúdo gerado por IA. Sem vínculo com clubes ou atletas.</span>
+        <footer className="rodape">
+          <div>
+            <Logo />
+            <p>Uma foto sua, o seu time e um lance de craque.</p>
+          </div>
+          <nav aria-label="Rodapé">
+            <a href="#cenas">Exemplos</a>
+            <a href="/planos">Passe Livre</a>
+            <a href="/planos?plano=avulso">Lance Avulso</a>
+          </nav>
+          <small>© 2026 FutSwap</small>
         </footer>
         </>)}
       </main>
 
-      {!liberado && <aside className="barra-mobile" aria-label="Comprar"><Botao className="h-12 w-full text-[15px]">Liberar acesso por R${preco}</Botao></aside>}
-      <AnimatePresence>{compra && <Compra preco={preco} sessao={compra.sessao} onFechar={fechar} onLiberado={liberar} />}</AnimatePresence>
-    </Comprando.Provider>
+      {!liberado && passou && <aside className="barra-mobile" aria-label="Comprar"><Botao className="h-12 w-full text-[15px]">Liberar acesso</Botao></aside>}
     </MotionConfig>
   );
 }

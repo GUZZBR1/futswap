@@ -66,6 +66,16 @@ CENAS = {
     ),
 }
 
+# Fora de CENAS: precisa da camisa como segunda imagem, e os experimentos geram CENAS só com a foto.
+CAMISA = (
+    f"{_IDENTITY} Candid photo of the person standing on a football pitch at night, facing the camera, "
+    "arms open wide, proud broad smile, framed from the head to the hips so the whole shirt is visible, "
+    "wearing the football shirt shown in the second image with the same colors, stripes and collar, "
+    "following the folds and shadows of the fabric. White floodlights from high up, about 5600K, rim "
+    "light on hair and shoulders, crowd softly out of focus. Shot on an 85mm lens at f/2.8, subtle "
+    f"sensor grain. {_SKIN}"
+)
+
 
 @dataclass(frozen=True)
 class ReferenceAsset:
@@ -160,6 +170,12 @@ TEMPLATES: dict[str, Template] = {
             "chute-no-gramado", "Chute no gramado",
             "Você chutando uma bola em um gramado, com uniforme sem marca.",
             ImageSpec(CENAS["chute"]), {"chute", "chutar", "chutando", "gramado"},
+        ),
+        _template(
+            "camisa-do-seu-time", "Você com a camisa do seu time",
+            "Uma foto sua no gramado vestindo a camisa do time que você escolher.",
+            ImageSpec(CAMISA), {"camisa", "uniforme", "manto", "vestindo"},
+            availability="coming_soon",  # falta a foto licenciada da camisa de cada time em reference_assets
         ),
         _template(
             "comemoracao-em-video", "Comemoração em vídeo",
