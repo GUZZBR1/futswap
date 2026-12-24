@@ -1,8 +1,10 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useMotionValueEvent, useInView } from "motion/react";
-import { oferta } from "./config";
+import { beneficios, faixaDe, oferta } from "./config";
+import Compra from "./compra";
+import Compositor from "./compositor";
 import Escada from "./escada";
 
 const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
@@ -16,15 +18,18 @@ const cenas = [
 const H2 = "px-4 text-center text-[38px] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-[60px]";
 const src = (id) => `/cenas/${id}.jpg`;
 
-// Faixa de preço atual a partir do total vendido
-function faixaDe(vendidos) {
-  let soma = 0;
-  for (let i = 0; i < oferta.vagas.length; i++) {
-    soma += oferta.vagas[i];
-    if (vendidos < soma) return { atual: i, restam: soma - vendidos };
-  }
-  return { atual: oferta.precos.length - 1, restam: null };
+const Comprando = createContext(() => {});
+
+// acesso guardado só neste navegador: é protótipo, não é controle de acesso
+const CHAVE = "futswap-acesso";
+const assina = (f) => { window.addEventListener(CHAVE, f); return () => window.removeEventListener(CHAVE, f); };
+function guardaAcesso(v) {
+  if (v) localStorage.setItem(CHAVE, "1");
+  else localStorage.removeItem(CHAVE);
+  window.dispatchEvent(new Event(CHAVE));
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
+
 const { atual, restam } = faixaDe(oferta.vendidos);
 const preco = oferta.precos[atual];
 const proximo = oferta.precos[atual + 1];
@@ -78,10 +83,11 @@ function Numero({ valor }) {
 }
 
 function Botao({ children, className = "h-12 px-6 text-[15px] w-full sm:w-auto" }) {
+  const comprar = useContext(Comprando);
   return (
-    <motion.a href={oferta.checkoutUrl} whileTap={{ scale: 0.96 }} className={`cursor-pointer btn-shine inline-flex items-center justify-center gap-1.5 rounded-full font-medium ${className}`}>
+    <motion.button type="button" onClick={comprar} whileTap={{ scale: 0.96 }} className={`cursor-pointer btn-shine inline-flex items-center justify-center gap-1.5 rounded-full font-medium ${className}`}>
       {children}
-    </motion.a>
+    </motion.button>
   );
 }
 const Secundario = ({ href, children, className = "w-full sm:w-auto" }) => (
@@ -196,6 +202,20 @@ function Clubes() {
 
 export default function Home() {
   const [n, setN] = useState(0);
+  const [compra, setCompra] = useState(null); // null = fechada
+  const liberado = useSyncExternalStore(assina, () => localStorage.getItem(CHAVE) === "1", () => false);
+  const comprar = useCallback(() => setCompra({}), []);
+  const fechar = useCallback(() => setCompra(null), []);
+  const liberar = useCallback(() => { setCompra(null); guardaAcesso(true); }, []);
+
+  // volta do Stripe quando o meio de pagamento redireciona
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("session_id");
+    if (!id) return;
+    const t = setTimeout(() => { history.replaceState(null, "", location.pathname); setCompra({ sessao: id }); });
+    return () => clearTimeout(t);
+  }, []);
+
   useEffect(() => {
     const id = setInterval(() => setN((i) => (i + 1) % perguntas.length), 3000);
     return () => clearInterval(id);
@@ -203,18 +223,22 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
+    <Comprando.Provider value={comprar}>
       <header className="fixed inset-x-0 top-[calc(12px+var(--sale-h))] z-40 px-3">
         <motion.div initial={{ y: -80 }} animate={{ y: 0 }} className="glass mx-auto flex h-14 max-w-[1080px] items-center gap-2 rounded-full pr-2 pl-4 sm:gap-4 sm:pl-5">
           <a className="shrink-0" href="#"><Logo /></a>
+          {liberado ? <span className="selo ml-auto">✓ Liberado</span> : (
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             <a className="px-2 py-2 text-[13.5px] text-ink-2 hover:text-ink max-sm:hidden sm:px-2.5" href="#preco">Entrar</a>
             <a className="btn-shine-light rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap max-sm:hidden" href="#viral">Demo grátis</a>
             <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href="#preco">Quero o FutSwap</a>
           </div>
+          )}
         </motion.div>
       </header>
 
       <main className="mx-auto max-w-[1400px] px-4 pt-[calc(92px+var(--sale-h))] pb-24 sm:px-6">
+        {liberado ? <Compositor onSair={() => guardaAcesso(false)} /> : (<>
         <div className="relative -mx-4 -mt-6 flex flex-col sm:-mx-6 sm:block">
           <section className="px-4 pt-10 pb-14 text-center sm:px-6 sm:pt-28">
             <h1 className="mx-auto max-w-[1200px] text-[40px] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-[52px] lg:text-[60px] xl:text-[72px]">
@@ -347,7 +371,7 @@ export default function Home() {
               <span className="text-[15px] font-semibold">Acesso vitalício</span>
               <div className="mt-2 flex items-baseline gap-x-2"><span className="num text-[48px] leading-[52px] font-semibold tracking-tight">R${preco}</span><span className="text-[14px] text-ink-3">uma vez</span></div>
               <ul className="mt-6 mb-7 space-y-2.5 text-[14.5px]">
-                {["Todas as cenas da biblioteca", "Cenas novas toda semana", "Vídeos em 9:16 sem marca d'água", "Celular e computador"].map((t) => <li key={t} className="flex gap-2.5"><span className="text-brand">✓</span>{t}</li>)}
+                {beneficios.map((t) => <li key={t} className="flex gap-2.5"><span className="text-brand">✓</span>{t}</li>)}
               </ul>
               <Botao className="h-10 px-5 text-[14px] w-full">Liberar acesso por R${preco}</Botao>
             </div>
@@ -362,9 +386,12 @@ export default function Home() {
         <footer className="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-line py-8 text-[12.5px] text-ink-3">
           <span>FutSwap</span><span>Conteúdo gerado por IA. Sem vínculo com clubes ou atletas.</span>
         </footer>
+        </>)}
       </main>
 
-      <aside className="barra-mobile" aria-label="Comprar"><Botao className="h-12 w-full text-[15px]">Liberar acesso por R${preco}</Botao></aside>
+      {!liberado && <aside className="barra-mobile" aria-label="Comprar"><Botao className="h-12 w-full text-[15px]">Liberar acesso por R${preco}</Botao></aside>}
+      <AnimatePresence>{compra && <Compra preco={preco} sessao={compra.sessao} onFechar={fechar} onLiberado={liberar} />}</AnimatePresence>
+    </Comprando.Provider>
     </MotionConfig>
   );
 }
