@@ -143,8 +143,6 @@ export default function Planos() {
             ))}
           </div>
 
-          <p className="aviso-foto">📷 Depois de pagar, você envia a sua foto e aprova a prévia.</p>
-
           {!avulso && (
             <div className="bloco">
               <h1>Passe Livre mensal</h1>
