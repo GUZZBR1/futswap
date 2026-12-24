@@ -4,15 +4,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { beneficios, catalogo, clubes, formatos, imagemDe, miniatura, oferta, somaDe } from "../config";
+import { beneficios, catalogo, clubes, exemploDe, formatos, imagemDe, miniatura, oferta, somaDe } from "../config";
 import Compra from "../compra";
 import Logo from "../logo";
 
 const passe = oferta.mensal;
 const abas = [
-  { id: "passe", nome: "Passe Livre", resumo: `R$${passe} por mês` },
-  { id: "avulso", nome: "Lance Avulso", resumo: `a partir de R$${oferta.avulso.foto}` },
+  { id: "passe", nome: "Passe Livre", resumo: `R$${passe} por mês`, detalhe: `${oferta.creditos} fotos ou vídeos` },
+  { id: "avulso", nome: "Lance Avulso", resumo: `a partir de R$${oferta.avulso.foto}`, detalhe: "pague só uma cena" },
 ];
+
+// o que dá para levar de cada cena
+const opcoes = [["Foto", ["foto"]], ["Vídeo", ["video"]], ["Os dois", ["foto", "video"]]];
 
 // passo aberto mostra as opções; passo pronto vira um resumo com "Trocar"
 function Passo({ n, titulo, aberto, pronto, img, onAbrir, children }) {
@@ -44,7 +47,10 @@ export default function Planos() {
   const [etapa, setEtapa] = useState(1); // 1 time, 2 cena, 3 foto ou vídeo
   const [escolhas, setEscolhas] = useState({}); // cena -> formatos marcados, na ordem em que entrou
   const [compra, setCompra] = useState(null);
+  const [exemplo, setExemplo] = useState(false); // a prévia toca a demonstração em vídeo
+  const palco = useRef(null);
 
+  const demo = exemploDe(cena);
   const tipo = catalogo.find((c) => c.id === cena);
   const marcadas = Object.keys(escolhas);
   const itens = marcadas.flatMap((c) => formatos.filter(([f]) => escolhas[c].includes(f)).map(([f]) => `${c}:${time}:${f}`));
@@ -74,22 +80,24 @@ export default function Planos() {
 
   // no Passe Livre a prévia passa sozinha por tudo que está incluído
   useEffect(() => {
-    if (plano !== "passe" || compra) return;
+    if (plano !== "passe" || compra || exemplo) return;
     const t = setInterval(() => setCena((c) => catalogo[(catalogo.findIndex((x) => x.id === c) + 1) % catalogo.length].id), 2600);
     return () => clearInterval(t);
-  }, [plano, compra]);
+  }, [plano, compra, exemplo]);
 
   const escolheTime = (v) => { setTime(v); if (avulso) setEtapa(completo ? 3 : 2); };
   const tira = (id) => {
     if (marcadas.length === 1) setEtapa(2);
     setEscolhas((e) => Object.fromEntries(Object.entries(e).filter(([c]) => c !== id)));
   };
-  // a cena entra como foto; o passo 3 troca ou soma o vídeo
+  // a cena entra como foto; o passo 3 troca por vídeo ou leva os dois
   const marca = (id) => {
     setCena(id);
+    setExemplo(false);
     if (escolhas[id]) tira(id); else setEscolhas((e) => ({ ...e, [id]: ["foto"] }));
   };
-  const alterna = (id, f) => { setCena(id); setEscolhas((e) => ({ ...e, [id]: e[id].includes(f) ? e[id].filter((x) => x !== f) : [...e[id], f] })); };
+  const leva = (id, f) => { setCena(id); setExemplo(f.includes("video")); setEscolhas((e) => ({ ...e, [id]: f })); };
+  const veExemplo = (id) => { setCena(id); setExemplo(true); palco.current.scrollIntoView({ block: "center", behavior: "smooth" }); };
   const quantas = `${marcadas.length} ${marcadas.length === 1 ? "cena" : "cenas"}`;
   // o botão fixo sempre leva ao próximo passo
   const botao = !avulso ? { texto: clube ? "Assinar agora" : "Escolha o time", ok: clube }
@@ -100,7 +108,8 @@ export default function Planos() {
     : completo ? { texto: `Pagar R$${total}`, ok: true } : { texto: "Escolha foto ou vídeo" };
   const comprar = () => setCompra(avulso ? { itens } : { time });
   const fechar = useCallback(() => setCompra(null), []);
-  const liberar = useCallback(() => { localStorage.setItem("futswap-acesso", "1"); router.push("/"); }, [router]);
+  // o Next guarda esta página ao sair: sem limpar, o pagamento reabriria na volta
+  const liberar = useCallback(() => { localStorage.setItem("futswap-acesso", "1"); setCompra(null); setEscolhas({}); setEtapa(1); router.push("/"); }, [router]);
 
   const listaTimes = (
     <div className="times" role="radiogroup" aria-label="Time">
@@ -120,17 +129,20 @@ export default function Planos() {
       </header>
 
       <main className="planos">
-        <section className="palco" aria-label="Prévia">
+        <section ref={palco} className="palco" aria-label="Prévia">
           <AnimatePresence initial={false}>
-            <motion.div key={`${cena}:${vista}`} className="palco-quadro" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }}>
-              <img className="palco-fundo" src={imagemDe(`${cena}:${vista}`)} alt="" />
-              <img className="palco-foto" src={imagemDe(`${cena}:${vista}`)} alt={tipo.nome} />
+            <motion.div key={exemplo ? demo.id : `${cena}:${vista}`} className="palco-quadro" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }}>
+              <img className="palco-fundo" src={miniatura(imagemDe(exemplo ? `${demo.id}:flamengo` : `${cena}:${vista}`))} alt="" />
+              {exemplo
+                ? <video className="palco-foto" src={`/videos/${demo.id}.mp4`} poster={miniatura(imagemDe(`${demo.id}:flamengo`))} aria-label={`Demonstração: ${demo.nome}`} autoPlay muted loop playsInline />
+                : <img className="palco-foto" src={imagemDe(`${cena}:${vista}`)} alt={tipo.nome} />}
             </motion.div>
           </AnimatePresence>
           <div className="palco-legenda">
-            <span>{avulso ? "Foto ou vídeo" : "Foto e vídeo"}</span>
-            <strong>{tipo.nome}</strong>
+            <span>{exemplo ? "Demonstração feita com IA" : avulso ? "Foto ou vídeo" : "Foto e vídeo"}</span>
+            <strong>{exemplo ? demo.nome : tipo.nome}</strong>
           </div>
+          <button type="button" className="palco-exemplo" onClick={() => setExemplo(!exemplo)}>{exemplo ? "Ver em foto" : "▶ Ver em vídeo"}</button>
         </section>
 
         <section className="painel">
@@ -140,6 +152,7 @@ export default function Planos() {
                 {plano === a.id && <motion.i layoutId="aba" />}
                 <b>{a.nome}</b>
                 <small>{a.resumo}</small>
+                <small>{a.detalhe}</small>
               </button>
             ))}
           </div>
@@ -148,7 +161,7 @@ export default function Planos() {
             <div className="bloco">
               <h1>Passe Livre mensal</h1>
               <p className="preco"><b>R${passe}</b> por mês</p>
-              <p className="ajuda">{oferta.creditos} créditos todo mês para usar com o seu time.</p>
+              <p className="ajuda">Assinatura: {oferta.creditos} fotos ou vídeos por mês com o seu time.</p>
             </div>
           )}
 
@@ -176,7 +189,7 @@ export default function Planos() {
               </Passo>
 
               <Passo n={3} titulo="Foto ou vídeo?" aberto={etapa === 3}>
-                <p className="ajuda">Em cada cena, marque um ou os dois.</p>
+                <p className="ajuda">Escolha o que levar de cada cena.</p>
                 <ul className="pedido">
                   {marcadas.map((id) => {
                     const nome = catalogo.find((c) => c.id === id).nome;
@@ -185,13 +198,14 @@ export default function Planos() {
                         <img src={miniatura(imagemDe(`${id}:${vista}`))} alt="" />
                         <div>
                           <p><b>{nome}</b><button type="button" className="tirar" aria-label={`Tirar ${nome}`} onClick={() => tira(id)}>✕</button></p>
-                          <div className="opcoes" role="group" aria-label={nome}>
-                            {formatos.map(([f, n]) => (
-                              <button key={f} type="button" role="checkbox" aria-checked={escolhas[id].includes(f)} onClick={() => alterna(id, f)}>
-                                <i aria-hidden="true" /><span>{n}</span><b>R${oferta.avulso[f]}</b>
+                          <div className="opcoes" role="radiogroup" aria-label={nome}>
+                            {opcoes.map(([n, f]) => (
+                              <button key={n} type="button" role="radio" aria-checked={escolhas[id].join() === f.join()} onClick={() => leva(id, f)}>
+                                <span>{n}</span><b>R${f.reduce((t, x) => t + oferta.avulso[x], 0)}</b>
                               </button>
                             ))}
                           </div>
+                          {escolhas[id].includes("video") && <button type="button" className="ver-exemplo" onClick={() => veExemplo(id)}>▶ Ver um exemplo em vídeo</button>}
                         </div>
                       </li>
                     );
@@ -202,7 +216,7 @@ export default function Planos() {
 
               {etapa === 3 && total > passe && itens.length <= oferta.creditos && (
                 <button type="button" className="subir cromo" onClick={() => setPlano("passe")}>
-                  Sai mais barato: o <b>Passe Livre</b> custa R${passe} por mês e dá {oferta.creditos} créditos para o {clube}.
+                  Sai mais barato: o <b>Passe Livre</b> custa R${passe} por mês e dá {oferta.creditos} fotos ou vídeos com o {clube}.
                 </button>
               )}
             </>

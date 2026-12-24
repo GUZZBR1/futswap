@@ -9,12 +9,13 @@ from PIL import Image
 
 CENAS = Path("web/public/cenas")
 
-for origem in CENAS.rglob("*.jpg"):
+# só o que o site mostra: as cenas de cada time e a selfie de exemplo
+for origem in [CENAS / "selfie.jpg", *CENAS.glob("*/*.jpg")]:
     rel = origem.relative_to(CENAS)
     if rel.parts[0] == "mini":
         continue
-    destino = CENAS / "mini" / rel
+    destino = (CENAS / "mini" / rel).with_suffix(".webp")
     destino.parent.mkdir(parents=True, exist_ok=True)
     im = Image.open(origem).convert("RGB")
-    im.thumbnail((360, 640), Image.LANCZOS)
-    im.save(destino, quality=78, optimize=True, progressive=True)
+    im.thumbnail((420, 747), Image.LANCZOS)
+    im.save(destino, quality=74, method=6)

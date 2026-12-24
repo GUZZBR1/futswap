@@ -194,11 +194,11 @@ def list_library() -> list[dict[str, Any]]:
     return [{**clip, "ready": library.published_file(clip["id"], "video") is not None} for clip in library.catalog()]
 
 
-def _clip_file(clip_id: str, kind: str, media_type: str) -> FileResponse:
+def _clip_file(clip_id: str, kind: str, media_type: str, cache: str = "public, max-age=86400") -> FileResponse:
     path = library.published_file(clip_id, kind)
     if path is None:
         raise HTTPException(404, "Clipe não encontrado.")
-    return FileResponse(path, media_type=media_type)
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": cache})
 
 
 @router.get("/library/{clip_id}/preview")
@@ -213,9 +213,12 @@ def read_clip_poster(clip_id: str) -> FileResponse:
 
 @router.get("/library/{clip_id}/video")
 def read_clip(clip_id: str, request: Request) -> FileResponse:
-    """O arquivo cheio exige ter comprado; não gasta crédito."""
-    _wallet_id(request)
-    return _clip_file(clip_id, "video", "video/mp4")
+    """O arquivo cheio exige ter comprado esta reação ou um passe; não gasta crédito."""
+    wallet_id = _wallet_id(request)
+    clips = request.app.state.store.get_wallet(wallet_id)["clips"] if wallet_id else None
+    if clips is not None and clip_id not in clips:
+        raise HTTPException(402, "Compre esta reação para baixar.")
+    return _clip_file(clip_id, "video", "video/mp4", cache="private, no-store")
 
 
 # Intenção
@@ -296,12 +299,15 @@ def grant_wallet(body: WalletIn, request: Request, x_grant_key: str = Header(def
     key = request.app.state.settings.grant_key
     if not key or not hmac.compare_digest(x_grant_key.encode(), key.encode()):
         raise HTTPException(403, "Não autorizado.")
+    if any(clip not in library.TEMPLATES for clip in body.clips or []):
+        raise HTTPException(422, "Reação desconhecida.")
     # Determinístico: webhook e retorno do pagamento recebem o mesmo token para a mesma compra.
     token = hmac.new(key.encode(), body.purchase_id.encode(), hashlib.sha256).hexdigest()
     store: Store = request.app.state.store
-    store.grant_wallet(_hash_token(token), body.purchase_id, body.credits)
+    store.grant_wallet(_hash_token(token), body.purchase_id, body.credits, body.clips)
     wallet = store.get_wallet(_hash_token(token))
-    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"], wallet_token=token)
+    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"], clips=wallet["clips"],
+                     wallet_token=token)
 
 
 @router.get("/wallets/me", response_model=WalletOut, response_model_exclude_none=True)
@@ -310,7 +316,7 @@ def read_wallet(request: Request) -> WalletOut:
     if wallet_id is None:
         raise HTTPException(404, "Créditos desligados neste servidor.")
     wallet = request.app.state.store.get_wallet(wallet_id)
-    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"])
+    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"], clips=wallet["clips"])
 
 
 # Pedidos

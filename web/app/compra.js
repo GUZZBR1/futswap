@@ -5,14 +5,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { loadStripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import { COMPRA, guardaCarteira } from "./api-cliente";
-import { catalogo, clubes, formatos, imagemDe, miniatura, precoDe, somaDe } from "./config";
+import { clubes, imagemDe, miniatura, nomeDe, precoDe, somaDe } from "./config";
 
 const chavePublica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 let stripePromise;
 const carregaStripe = () => (stripePromise ??= loadStripe(chavePublica));
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function Confirmacao({ pago }) {
+function Confirmacao({ pago, linha }) {
   return (
     <div className="confirma" role="status">
       <svg viewBox="0 0 120 120" width="132" height="132" aria-hidden="true">
@@ -27,13 +27,13 @@ function Confirmacao({ pago }) {
         )}
       </svg>
       <h3>{pago ? "Compra confirmada" : "Confirmando o pagamento…"}</h3>
-      <p>{pago ? "Créditos liberados. Abrindo o seu estúdio." : "Só um instante."}</p>
+      <p>{pago ? linha === "reacoes" ? "Abrindo as suas reações." : "Créditos liberados. Abrindo o seu estúdio." : "Só um instante."}</p>
     </div>
   );
 }
 
-// sessao: id vindo do retorno do Stripe (meios de pagamento que redirecionam)
-export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar, onLiberado }) {
+// linha: "reacoes" na página de reações; sessao: id vindo do retorno do Stripe (meios de pagamento que redirecionam)
+export default function Compra({ preco: vitalicio, itens, time, linha, sessao, onFechar, onLiberado }) {
   const preco = itens ? somaDe(itens) : vitalicio;
   const [passo, setPasso] = useState(sessao ? "confirmando" : "pagar");
   const [dados, setDados] = useState(null);
@@ -58,8 +58,8 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
         if (dados?.simulado) { if (dados.walletToken) guardaCarteira(dados.walletToken); break; }
         const r = await fetch(`/api/checkout?session_id=${id}`).then((x) => x.json()).catch(() => ({}));
         if (r.pago) {
-          localStorage.setItem(COMPRA, id);
           if (r.walletToken) guardaCarteira(r.walletToken);
+          else localStorage.setItem(COMPRA, id);
           break;
         }
         const naoPagou = r.status === "open" || r.status === "expired";
@@ -67,7 +67,7 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
           if (vivo) {
             setErro(naoPagou ? "O pagamento não foi concluído." : "O pagamento ainda não foi confirmado. Se você já pagou, não pague de novo: confira outra vez em alguns instantes.");
             // sem resposta definitiva, só confere de novo: abrir outra compra poderia cobrar duas vezes
-            setSaida(!naoPagou ? "conferir" : itens || time ? "pagar" : "voltar");
+            setSaida(!naoPagou ? "conferir" : sessao ? "voltar" : "pagar");
             setPasso("erro");
           }
           return;
@@ -76,7 +76,7 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
       if (vivo) setPasso("pronto");
     })();
     return () => { vivo = false; };
-  }, [passo, sessao, dados, itens, time]);
+  }, [passo, sessao, dados]);
 
   useEffect(() => {
     if (passo !== "pronto") return;
@@ -88,7 +88,7 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
     setErro("");
     setDados(null);
     setPasso("pagar");
-    const r = await fetch("/api/checkout", { method: "POST", body: JSON.stringify({ itens, time }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
+    const r = await fetch("/api/checkout", { method: "POST", body: JSON.stringify({ itens, time, linha }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
     if (r.erro) { setErro(r.erro); setSaida("pagar"); setPasso("erro"); } else setDados(r);
   }
 
@@ -100,8 +100,9 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
     pagar();
   });
 
-  const nomeTime = (v) => clubes.find(([x]) => x === v)?.[1];
-  const linhas = itens ? itens.map((i) => { const [c, v, f] = i.split(":"); return [i, catalogo.find((x) => x.id === c).nome, `${formatos.find(([x]) => x === f)[1]} · ${nomeTime(v)}`]; }) : [[`estadio:${time}`, "Passe Livre, assinatura mensal", nomeTime(time)]];
+  const linhas = itens ? itens.map((i) => [i, ...nomeDe(i)])
+    : linha === "reacoes" ? [["clipe:tonho-gol", "Passe Reações, assinatura mensal", "Todas as reações"]]
+    : [[`estadio:${time}`, "Passe Livre, assinatura mensal", clubes.find(([x]) => x === time)?.[1]]];
 
   return (
     <motion.div className="fundo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={(e) => e.target === e.currentTarget && !dados?.clientSecret && onFechar()}>
@@ -145,7 +146,7 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
                 </EmbeddedCheckoutProvider>
               </div>
             )}
-            {(passo === "confirmando" || passo === "pronto") && <Confirmacao pago={passo === "pronto"} />}
+            {(passo === "confirmando" || passo === "pronto") && <Confirmacao pago={passo === "pronto"} linha={linha} />}
           </motion.div>
         </AnimatePresence>
       </motion.div>

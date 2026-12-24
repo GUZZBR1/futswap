@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
-import { api, arquivo, CARTEIRA, COMPRA, guardaCarteira, saldoTotal } from "./api-cliente";
+import { api, arquivo, recuperaCompra, saldoTotal } from "./api-cliente";
+import { miniatura } from "./config";
 
 const TERMOS = "2026-12-23";
 const PEDIDO = "futswap-pedido"; // pedido em andamento, para sobreviver a um recarregamento
@@ -27,6 +28,7 @@ export default function Compositor({ onSair }) {
   const [saldo, setSaldo] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
+  const [avisa, setAvisa] = useState(false); // tocou em Criar faltando algo
   const mic = useRef(null);
   const voz = useSyncExternalStore(semAssinatura, temVoz, () => false);
   const atual = cenas.find((c) => c.slug === escolha) || cenas[0];
@@ -35,11 +37,7 @@ export default function Compositor({ onSair }) {
 
   useEffect(() => {
     (async () => {
-      const compra = localStorage.getItem(COMPRA);
-      if (compra && !localStorage.getItem(CARTEIRA)) {
-        const r = await fetch(`/api/checkout?session_id=${compra}`).then((x) => x.json()).catch(() => ({}));
-        if (r.walletToken) guardaCarteira(r.walletToken);
-      }
+      await recuperaCompra();
       atualizaSaldo();
       api("/experiences").then((r) => r.json()).then((l) => setCenas(l.filter((c) => c.availability === "available"))).catch((e) => setErro(e.message));
       const salvo = localStorage.getItem(PEDIDO);
@@ -56,7 +54,7 @@ export default function Compositor({ onSair }) {
   useEffect(() => {
     if (!pedido || !rodando) return;
     let vivo = true;
-    const id = setInterval(async () => {
+    const confere = async () => {
       try {
         const o = await (await api(`/orders/${pedido.id}`, { token: pedido.token })).json();
         if (!vivo) return;
@@ -73,7 +71,9 @@ export default function Compositor({ onSair }) {
       } catch (e) {
         if (vivo) setErro(e.message);
       }
-    }, 1500);
+    };
+    confere(); // resultado já pronto abre na hora
+    const id = setInterval(confere, 1500);
     return () => { vivo = false; clearInterval(id); };
   }, [pedido, rodando, atualizaSaldo]);
 
@@ -97,7 +97,8 @@ export default function Compositor({ onSair }) {
     atualizaSaldo();
   }
 
-  const criar = () => executa(async () => {
+  const falta = !foto ? "Envie a sua foto no botão ＋." : !aceito ? "Marque a caixa: a foto é sua e você é maior de 18 anos." : "";
+  const criar = () => (falta ? setAvisa(true) : executa(async () => {
     const corpo = new FormData();
     corpo.append("file", foto.arquivo);
     const { uploadId } = await (await api("/uploads", { method: "POST", body: corpo })).json();
@@ -111,7 +112,7 @@ export default function Compositor({ onSair }) {
     localStorage.setItem(PEDIDO, JSON.stringify(novo));
     setEstado(order);
     setPedido(novo);
-  });
+  }));
 
   // aprovar a prévia, pedir outra ou tentar de novo
   const age = (acao) => executa(async () => {
@@ -146,7 +147,7 @@ export default function Compositor({ onSair }) {
     <motion.section className="estudio" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
       <p className="selo">{saldo ? `${saldo.credits} ${saldo.credits === 1 ? "crédito" : "créditos"}` : "✓ Estúdio liberado"}</p>
       <h1>O que você quer viver?<span>Escolha a cena, envie sua foto e aprove o resultado.</span></h1>
-      <p className="rotulo"><Link href="/biblioteca">Ver reações prontas para postar →</Link></p>
+      <p className="rotulo"><Link href="/reacoes">Ver reações prontas para postar →</Link></p>
 
       {!pedido && (
         <>
@@ -158,16 +159,17 @@ export default function Compositor({ onSair }) {
                 <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
               </label>
               {voz && <button className={`redondo ${ouvindo ? "ativo" : ""}`} onClick={ditar} aria-pressed={ouvindo} aria-label="Falar">🎤</button>}
-              <button className="btn-shine gerar" disabled={!foto || !aceito || !atual || ocupado} onClick={criar}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Ver prévia" : "Criar"}</button>
+              <button className="btn-shine gerar" disabled={!atual || ocupado} onClick={criar}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Ver prévia" : "Criar"}</button>
             </div>
           </div>
-          <label className="rotulo"><input type="checkbox" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /> A foto é minha e sou maior de 18 anos.</label>
+          {avisa && falta && <p className="erro" role="alert">{falta}</p>}
+          <label className="aceite" data-falta={avisa && !aceito}><input type="checkbox" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /> A foto é minha e sou maior de 18 anos.</label>
           <div className="ideias">{ideias.map((i) => <button key={i} className="btn-shine-light" onClick={() => setTexto(i)}>{i}</button>)}</div>
           <p className="rotulo">Cenas disponíveis</p>
           <div className="modelos">
             {cenas.map((c) => (
               <button key={c.slug} onClick={() => setEscolha(c.slug)} aria-pressed={atual?.slug === c.slug} className={`modelo cromo ${atual?.slug === c.slug ? "sel" : ""}`}>
-                <img className="foto zoom" src={`/cenas/flamengo/${capas[c.slug] || "estadio"}.jpg`} alt="" />
+                <img className="foto zoom" src={miniatura(`/cenas/flamengo/${capas[c.slug] || "estadio"}.jpg`)} alt="" />
                 <span className="rodape-card">{c.title}<small>{c.type === "video" ? "vídeo" : "foto"}</small></span>
               </button>
             ))}
@@ -178,7 +180,7 @@ export default function Compositor({ onSair }) {
       {pedido && (
         <div className="resultado cromo" aria-live="polite">
           {midia && (midia.video ? <video src={midia.url} controls autoPlay loop muted playsInline /> : <img src={midia.url} alt={status === "preview_ready" ? "Prévia" : "Resultado"} />)}
-          {rodando && <p>Montando a cena…</p>}
+          {rodando && <p>{estado ? "Montando a cena…" : "Abrindo o seu resultado…"}</p>}
           {status === "preview_ready" && (
             <>
               <p>Gostou desta imagem? Só ela será animada.</p>
@@ -199,7 +201,7 @@ export default function Compositor({ onSair }) {
 
       {erro && <p className="erro" role="alert">{erro}</p>}
 
-      <button className="sair" onClick={onSair}>Voltar para a página de venda (protótipo)</button>
+      {process.env.NODE_ENV !== "production" && <button className="sair" onClick={onSair}>Sair do estúdio (só aparece em teste)</button>}
     </motion.section>
   );
 }

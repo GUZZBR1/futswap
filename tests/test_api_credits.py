@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from api import catalog, engine
+from api import catalog, engine, library
 from api.main import Settings, create_app
 from harness.contracts import Timings, WorkerResponse
 from tests.test_api_orders import KEY, bearer, order_body, send_upload, wait_status
@@ -121,3 +121,22 @@ def test_failed_preview_returns_the_allowance(client, monkeypatch):
     body = order(client, wallet, "previa-falha").json()
     wait_status(client, body["order"]["id"], body["accessToken"], {"failed"})
     assert balance(client, wallet) == (5, 15)
+
+
+def test_single_purchase_only_unlocks_its_own_reaction(client, monkeypatch, tmp_path):
+    clip = tmp_path / "clipe.mp4"
+    clip.write_bytes(b"video")
+    monkeypatch.setattr(library, "published_file", lambda clip_id, kind: clip)
+    body = {"purchaseId": "cs_test_reacao_1", "credits": 0, "clips": ["tonho-gol"]}
+    key = {"X-Grant-Key": GRANT}
+    single = client.post("/v1/wallets", json=body, headers=key).json()
+    everything = {"X-Wallet-Token": grant(client)}
+    mine = {"X-Wallet-Token": single["walletToken"]}
+
+    assert client.get("/v1/wallets/me", headers=mine).json()["clips"] == ["tonho-gol"]
+    assert "clips" not in client.get("/v1/wallets/me", headers=everything).json()
+    assert client.get("/v1/library/tonho-gol/video", headers=mine).status_code == 200
+    assert client.get("/v1/library/bia-gol/video", headers=mine).status_code == 402
+    assert client.get("/v1/library/bia-gol/video", headers=everything).status_code == 200
+    assert order(client, single["walletToken"], 1).status_code == 402  # reação não dá crédito
+    assert client.post("/v1/wallets", json={**body, "clips": ["nao-existe"]}, headers=key).status_code == 422

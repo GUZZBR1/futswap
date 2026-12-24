@@ -15,7 +15,7 @@ export async function POST(request) {
     console.log("pago:", evento.data.object.id);
     if (temCreditos) {
       try {
-        await concedeCreditos(evento.data.object.id, evento.data.object.metadata.creditos);
+        await concedeCreditos(evento.data.object.id, evento.data.object.metadata);
       } catch (e) {
         console.error(e.message);
         return new Response("créditos não gravados", { status: 500 }); // o Stripe reenvia

@@ -5,6 +5,7 @@ e a thread de trabalho não compartilham conexão.
 """
 
 import hashlib
+import json
 import mimetypes
 import sqlite3
 import uuid
@@ -68,7 +69,8 @@ CREATE TABLE IF NOT EXISTS wallets (
     purchase_id TEXT NOT NULL UNIQUE,
     credits INTEGER NOT NULL,
     previews_left INTEGER NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    clips TEXT
 );
 """
 
@@ -79,6 +81,7 @@ ADDED_COLUMNS = {
         "stage": "TEXT NOT NULL DEFAULT 'final'", "preview_path": "TEXT", "preview_report": "TEXT",
     },
     "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
+    "wallets": {"clips": "TEXT"},
 }
 # Prévias que cada crédito comprado dá direito a gerar. Sem teto, a prévia grátis seria GPU ilimitada.
 PREVIEWS_PER_CREDIT = 3
@@ -225,19 +228,20 @@ class Store:
 
     # Carteiras
 
-    def grant_wallet(self, wallet_id: str, purchase_id: str, credits: int) -> None:
+    def grant_wallet(self, wallet_id: str, purchase_id: str, credits: int, clips: list[str] | None = None) -> None:
         """Uma carteira por compra: repetir a mesma compra não soma créditos."""
         with self.tx() as db:
             db.execute(
-                "INSERT OR IGNORE INTO wallets (id, purchase_id, credits, previews_left, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (wallet_id, purchase_id, credits, credits * PREVIEWS_PER_CREDIT, now()),
+                "INSERT OR IGNORE INTO wallets (id, purchase_id, credits, previews_left, created_at, clips) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (wallet_id, purchase_id, credits, credits * PREVIEWS_PER_CREDIT, now(),
+                 None if clips is None else json.dumps(clips)),
             )
 
     def get_wallet(self, wallet_id: str) -> dict[str, Any] | None:
         with self.tx() as db:
             row = db.execute("SELECT * FROM wallets WHERE id = ?", (wallet_id,)).fetchone()
-        return dict(row) if row else None
+        return {**row, "clips": json.loads(row["clips"]) if row["clips"] else None} if row else None
 
     # Pedidos
 
