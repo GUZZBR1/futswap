@@ -5,10 +5,8 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { capaDe, catalogo, cenas, clubes, miniatura, oferta, reais } from "./config";
 import Compositor from "./compositor";
 import Perguntas from "./perguntas";
-import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
+import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
 
-// anel no hover: [filete de dentro, anel de fora]
-const cores = { flamengo: ["#000", "#e30613"], corinthians: ["#000", "#fff"], palmeiras: ["#fff", "#006437"], saopaulo: ["#000", "#fe0000"], santos: ["#000", "#fff"], gremio: ["#000", "#0d80bf"] };
 const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
 const CRIAR = "/planos?plano=avulso";
 const chamada = `Criar minha cena · a partir de ${reais(oferta.avulso.foto)}`;
@@ -205,9 +203,7 @@ export default function Home() {
 
             <div className="mt-5 flex justify-center">
               <div className="group inline-flex flex-wrap items-center justify-center gap-3 text-[13.5px] leading-snug text-ink-3">
-                <span className="flex shrink-0">
-                  {clubes.map(([id, nome], i) => <a key={id} href={`/planos?plano=avulso&time=${id}`} title={nome} className={`time relative block size-8 rounded-[9px] ${i ? "-ml-3 group-hover:ml-1.5" : ""}`} style={{ zIndex: 6 - i, background: "#fff", padding: 3, "--c1": cores[id][0], "--c2": cores[id][1] }}><img className="size-full object-contain" width="32" height="32" alt={nome} src={`/clubes/${id}.png`} /></a>)}
-                </span>
+                <Escudos />
                 <span>Seu jogador. Seu time. Sua imaginação.</span>
               </div>
             </div>

@@ -6,7 +6,7 @@ import { capaDe, oferta, reacoes, reais } from "../config";
 import { gerenciaAssinatura } from "../api-cliente";
 import { CopiaLink } from "../acesso";
 import Galeria, { comprarReacao, donaDe, useReacoes } from "../galeria";
-import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "../pecas";
+import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "../pecas";
 
 const PLANOS = "/reacoes/planos";
 const situacoes = ["Gol aos 49 do segundo tempo?", "O VAR anulou de novo?", "O rival foi rebaixado?", "Bola na trave na final?"];
@@ -77,6 +77,8 @@ export default function Reacoes() {
             <div className="rostos mt-5">
               {temVideo && personagens.map((p) => <a key={p.id} href={comprarReacao(p.id)} title={p.personaName}><img className="rosto" src={capaDe(p.id)} alt={p.personaName} width="44" height="44" /></a>)}
             </div>
+
+            <div className="group mt-3 flex justify-center"><Escudos /></div>
 
             <div className="mt-9 flex justify-center">
               <div className="flex w-full max-w-[360px] flex-col gap-3 sm:inline-flex sm:w-auto sm:max-w-none">

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useAnimationFrame, useInView, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { oferta } from "./config";
+import { oferta, clubes } from "./config";
 import Logo from "./logo";
 
 const H2 = "px-4 text-center text-[38px] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-[60px]";
@@ -344,3 +344,15 @@ function Rodape({ frase, links }) {
 }
 
 export { Aparece, Botao, Carrossel, Clipe, Depoimentos, Frases, Letras, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave };
+
+// anel no hover: [filete de dentro, anel de fora]
+const cores = { flamengo: ["#000", "#e30613"], corinthians: ["#000", "#fff"], palmeiras: ["#fff", "#006437"], saopaulo: ["#000", "#fe0000"], santos: ["#000", "#fff"], gremio: ["#000", "#0d80bf"] };
+
+// escudos dos times: cada um leva à compra de uma cena daquele time
+export function Escudos() {
+  return (
+    <span className="flex shrink-0">
+      {clubes.map(([id, nome], i) => <a key={id} href={`/planos?plano=avulso&time=${id}`} title={nome} className={`time relative block size-8 rounded-[9px] ${i ? "-ml-3 group-hover:ml-1.5" : ""}`} style={{ zIndex: 6 - i, background: "#fff", padding: 3, "--c1": cores[id][0], "--c2": cores[id][1] }}><img className="size-full object-contain" width="32" height="32" alt={nome} src={`/clubes/${id}.png`} /></a>)}
+    </span>
+  );
+}
