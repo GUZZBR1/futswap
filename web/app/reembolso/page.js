@@ -3,15 +3,17 @@ import { contato } from "../config";
 
 export const metadata = {
   title: "Política de reembolso | FutSwap",
-  description: "Prazo de 7 dias para desistir da compra, o que fazer em caso de falha e como cancelar a assinatura do FutSwap.",
+  description: "Quando há reembolso, o que fazer em caso de defeito e como cancelar a assinatura do FutSwap.",
   alternates: { canonical: "/reembolso" },
 };
 
 const secoes = [
-  ["Desistência em 7 dias", "Você pode desistir de uma compra feita pelo site em até 7 dias, sem precisar explicar o motivo, como prevê o artigo 49 do Código de Defesa do Consumidor. Devolvemos o valor inteiro."],
-  ["Falha na geração", "Se uma foto ou um vídeo falhar, o crédito não é gasto e você pode tentar de novo. Se o resultado sair com defeito ou não der para usar, peça um novo crédito ou o dinheiro de volta em até 30 dias."],
-  ["Assinatura", "Cancele quando quiser no estúdio, em Gerenciar ou cancelar assinatura. O acesso continua até o fim do mês pago e não há nova cobrança. Nos primeiros 7 dias da assinatura, devolvemos o valor inteiro."],
+  ["Depois de gerar ou baixar, não há reembolso", "Cada foto ou vídeo é feito na hora, só para você. Depois que você gera uma foto ou um vídeo, ou baixa uma reação, aquela compra não é reembolsada: o arquivo já é seu."],
+  ["Se você ainda não usou", "Sem nada gerado nem baixado, peça em até 7 dias depois da compra e devolvemos o valor inteiro."],
+  ["Se der defeito", "Se a geração falhar, o crédito não é gasto e você pode tentar de novo. Se o arquivo entregue vier com defeito ou não der para usar, peça em até 30 dias um novo crédito ou o dinheiro de volta."],
+  ["Assinatura", "Cancele quando quiser no estúdio, em Gerenciar ou cancelar assinatura. O acesso continua até o fim do mês pago e não há nova cobrança. Mês em que você já gerou ou baixou algo não é reembolsado."],
   ["Como o dinheiro volta", "O reembolso vai para o mesmo meio de pagamento. No cartão, o prazo para aparecer na fatura depende do banco. Depois do reembolso, os créditos e as reações daquela compra deixam de funcionar, e uma assinatura reembolsada é cancelada."],
+  ["Seus direitos", "Esta política não retira nenhum direito previsto no Código de Defesa do Consumidor."],
 ];
 
 export default function Reembolso() {
