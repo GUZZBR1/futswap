@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -140,3 +142,19 @@ def test_single_purchase_only_unlocks_its_own_reaction(client, monkeypatch, tmp_
     assert client.get("/v1/library/bia-gol/video", headers=everything).status_code == 200
     assert order(client, single["walletToken"], 1).status_code == 402  # reação não dá crédito
     assert client.post("/v1/wallets", json={**body, "clips": ["nao-existe"]}, headers=key).status_code == 422
+
+
+def test_interrupted_or_deleted_preview_returns_the_allowance(client, monkeypatch):
+    gate, real = threading.Event(), engine.generate
+    monkeypatch.setattr(engine, "generate", lambda req: (gate.wait(15), real(req))[1])
+    wallet = grant(client)
+    first = order(client, wallet, "previa-interrompida").json()
+    wait_status(client, first["order"]["id"], first["accessToken"], {"processing"})
+    queued = order(client, wallet, "previa-na-fila").json()
+    assert balance(client, wallet) == (5, 13)
+
+    client.delete(f"/v1/orders/{queued['order']['id']}", headers=bearer(queued["accessToken"]))
+    assert balance(client, wallet) == (5, 14)
+    client.app.state.store.interrupt_processing("reinício")  # o que a API faz ao subir de novo
+    assert balance(client, wallet) == (5, 15)
+    gate.set()

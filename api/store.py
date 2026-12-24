@@ -154,9 +154,13 @@ def _charge(db: sqlite3.Connection, wallet_id: str | None, stage: str) -> str | 
 
 
 def _refund(db: sqlite3.Connection, order_id: str) -> None:
-    """Devolve o crédito de um pedido cobrado que não entregou resultado. Só devolve uma vez."""
-    row = db.execute("SELECT wallet_id, charged FROM orders WHERE id = ?", (order_id,)).fetchone()
-    if row is None or not row["charged"]:
+    """Devolve o crédito ou a prévia de uma geração que não entregou resultado. Chamar uma vez por geração."""
+    row = db.execute("SELECT wallet_id, charged, stage FROM orders WHERE id = ?", (order_id,)).fetchone()
+    if row is None or not row["wallet_id"]:
+        return
+    if row["stage"] == "preview":
+        db.execute("UPDATE wallets SET previews_left = previews_left + 1 WHERE id = ?", (row["wallet_id"],))
+    if not row["charged"]:
         return
     db.execute("UPDATE wallets SET credits = credits + 1 WHERE id = ?", (row["wallet_id"],))
     db.execute("UPDATE orders SET charged = 0 WHERE id = ?", (order_id,))
@@ -427,13 +431,11 @@ class Store:
     def finish_failed(self, order_id: str, *, report: str) -> None:
         with self.tx() as db:
             row = db.execute(
-                "SELECT status, stage, wallet_id FROM orders WHERE id = ?", (order_id,)
+                "SELECT status FROM orders WHERE id = ?", (order_id,)
             ).fetchone()
             if row is None or row["status"] not in ("processing", "deleted"):
                 return
             _refund(db, order_id)
-            if row["stage"] == "preview" and row["wallet_id"]:  # a falha não gasta a franquia do cliente
-                db.execute("UPDATE wallets SET previews_left = previews_left + 1 WHERE id = ?", (row["wallet_id"],))
             db.execute(
                 "UPDATE orders SET status = 'failed', failure_code = 'generation_failed', report = ?, updated_at = ? "
                 "WHERE id = ? AND status = 'processing'",
