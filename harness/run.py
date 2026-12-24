@@ -84,6 +84,8 @@ def build_report(req: WorkerRequest, resp: WorkerResponse, wall_s: float, prices
 def call_remote(kind: str, params: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     import modal
 
+    if kind == "video" and params.get("model") == "ti2v-5b":  # imagem + texto, sem vídeo-base
+        return modal.Cls.from_name("viral-ti2v", "Worker")().generate.remote(payload)
     cls = modal.Cls.from_name(f"viral-{kind}", "Worker")
     if kind != "image":
         return cls().generate.remote(payload)

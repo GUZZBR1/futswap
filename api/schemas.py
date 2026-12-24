@@ -72,6 +72,19 @@ class OrderIn(CamelModel):
     accepted_terms_version: str
 
 
+class WalletIn(CamelModel):
+    purchase_id: str = Field(min_length=8, max_length=200)
+    credits: int = Field(ge=0, le=100)
+    clips: list[str] | None = None  # reações compradas; None libera a biblioteca inteira
+
+
+class WalletOut(CamelModel):
+    credits: int
+    previews_left: int
+    clips: list[str] | None = None  # ausente = biblioteca inteira
+    wallet_token: str | None = None  # só na concessão
+
+
 class ResultOut(CamelModel):
     media: Media
     download_url: str
@@ -92,6 +105,8 @@ class OrderOut(CamelModel):
     updated_at: str
     result: ResultOut | None = None
     failure: FailureOut | None = None
+    preview_url: str | None = None  # prévia à espera de aprovação
+    previews_remaining: int | None = None
 
 
 class OrderCreated(CamelModel):

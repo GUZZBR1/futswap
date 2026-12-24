@@ -5,6 +5,7 @@ e a thread de trabalho não compartilham conexão.
 """
 
 import hashlib
+import json
 import mimetypes
 import sqlite3
 import uuid
@@ -49,19 +50,45 @@ CREATE TABLE IF NOT EXISTS orders (
     result_width INTEGER,
     result_height INTEGER,
     failure_code TEXT,
-    report TEXT
+    report TEXT,
+    wallet_id TEXT,
+    charged INTEGER NOT NULL DEFAULT 0,
+    stage TEXT NOT NULL DEFAULT 'final',
+    preview_path TEXT,
+    preview_report TEXT
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id TEXT NOT NULL,
     day TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    stage TEXT NOT NULL DEFAULT 'final'
+);
+CREATE TABLE IF NOT EXISTS wallets (
+    id TEXT PRIMARY KEY,
+    purchase_id TEXT NOT NULL UNIQUE,
+    credits INTEGER NOT NULL,
+    previews_left INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    clips TEXT
 );
 """
 
+# Colunas acrescentadas depois da primeira versão: bancos antigos ganham na inicialização.
+ADDED_COLUMNS = {
+    "orders": {
+        "wallet_id": "TEXT", "charged": "INTEGER NOT NULL DEFAULT 0",
+        "stage": "TEXT NOT NULL DEFAULT 'final'", "preview_path": "TEXT", "preview_report": "TEXT",
+    },
+    "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
+    "wallets": {"clips": "TEXT"},
+}
+# Prévias que cada crédito comprado dá direito a gerar. Sem teto, a prévia grátis seria GPU ilimitada.
+PREVIEWS_PER_CREDIT = 3
+
 # Pedido com a contagem de tentativas, usada no limite de novas tentativas.
 ORDER_SELECT = """
-SELECT o.*, (SELECT COUNT(*) FROM jobs j WHERE j.order_id = o.id) AS attempts
+SELECT o.*, (SELECT COUNT(*) FROM jobs j WHERE j.order_id = o.id AND j.stage = o.stage) AS attempts
 FROM orders o
 """
 
@@ -98,6 +125,47 @@ def _drop_upload(db: sqlite3.Connection, upload_id: str) -> list[str]:
     return [row["path"]]
 
 
+def _queue_job(db: sqlite3.Connection, order_id: str, stage: str, day: str) -> None:
+    db.execute(
+        "INSERT INTO jobs (order_id, day, created_at, stage) VALUES (?, ?, ?, ?)", (order_id, day, now(), stage)
+    )
+
+
+def _jobs(db: sqlite3.Connection, order_id: str, stage: str) -> int:
+    return db.execute(
+        "SELECT COUNT(*) FROM jobs WHERE order_id = ? AND stage = ?", (order_id, stage)
+    ).fetchone()[0]
+
+
+def _charge(db: sqlite3.Connection, wallet_id: str | None, stage: str) -> str | None:
+    """Prévia gasta a franquia de prévias; a geração final gasta um crédito. Pedido sem carteira não cobra."""
+    if wallet_id is None:
+        return None
+    wallet = db.execute("SELECT credits, previews_left FROM wallets WHERE id = ?", (wallet_id,)).fetchone()
+    if wallet is None or wallet["credits"] < 1:
+        return "no_credits"
+    if stage == "preview":
+        if wallet["previews_left"] < 1:
+            return "no_previews"
+        db.execute("UPDATE wallets SET previews_left = previews_left - 1 WHERE id = ?", (wallet_id,))
+    else:
+        db.execute("UPDATE wallets SET credits = credits - 1 WHERE id = ?", (wallet_id,))
+    return None
+
+
+def _refund(db: sqlite3.Connection, order_id: str) -> None:
+    """Devolve o crédito ou a prévia de uma geração que não entregou resultado. Chamar uma vez por geração."""
+    row = db.execute("SELECT wallet_id, charged, stage FROM orders WHERE id = ?", (order_id,)).fetchone()
+    if row is None or not row["wallet_id"]:
+        return
+    if row["stage"] == "preview":
+        db.execute("UPDATE wallets SET previews_left = previews_left + 1 WHERE id = ?", (row["wallet_id"],))
+    if not row["charged"]:
+        return
+    db.execute("UPDATE wallets SET credits = credits + 1 WHERE id = ?", (row["wallet_id"],))
+    db.execute("UPDATE orders SET charged = 0 WHERE id = ?", (order_id,))
+
+
 def _remove(paths: list[str | None]) -> None:
     for path in paths:
         if path:
@@ -116,6 +184,11 @@ class Store:
         conn = self._connect()
         try:
             conn.executescript(SCHEMA)
+            for table, columns in ADDED_COLUMNS.items():
+                existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+                for name, kind in columns.items():
+                    if name not in existing:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
         finally:
             conn.close()
 
@@ -157,6 +230,23 @@ class Store:
             row = db.execute("SELECT * FROM uploads WHERE id = ?", (upload_id,)).fetchone()
         return dict(row) if row else None
 
+    # Carteiras
+
+    def grant_wallet(self, wallet_id: str, purchase_id: str, credits: int, clips: list[str] | None = None) -> None:
+        """Uma carteira por compra: repetir a mesma compra não soma créditos."""
+        with self.tx() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO wallets (id, purchase_id, credits, previews_left, created_at, clips) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (wallet_id, purchase_id, credits, credits * PREVIEWS_PER_CREDIT, now(),
+                 None if clips is None else json.dumps(clips)),
+            )
+
+    def get_wallet(self, wallet_id: str) -> dict[str, Any] | None:
+        with self.tx() as db:
+            row = db.execute("SELECT * FROM wallets WHERE id = ?", (wallet_id,)).fetchone()
+        return {**row, "clips": json.loads(row["clips"]) if row["clips"] else None} if row else None
+
     # Pedidos
 
     def create_order(self, row: dict[str, Any], *, day: str, max_daily: int) -> str | None:
@@ -170,15 +260,16 @@ class Store:
             reason = _admit(db, day, max_daily)
             if reason:
                 return reason
-            try:
-                _insert(db, "orders", row)
-            except sqlite3.IntegrityError:
+            if db.execute("SELECT 1 FROM orders WHERE idempotency_key = ?", (row["idempotency_key"],)).fetchone():
                 return "duplicate"
+            stage = row["stage"]
+            reason = _charge(db, row["wallet_id"], stage)
+            if reason:
+                return reason
+            charged = int(row["wallet_id"] is not None and stage == "final")
+            _insert(db, "orders", {**row, "charged": charged})
             db.execute("UPDATE uploads SET order_id = ? WHERE id = ?", (row["id"], row["upload_id"]))
-            db.execute(
-                "INSERT INTO jobs (order_id, day, created_at) VALUES (?, ?, ?)",
-                (row["id"], day, row["created_at"]),
-            )
+            _queue_job(db, row["id"], stage, day)
         return None
 
     def get_order(self, order_id: str) -> dict[str, Any] | None:
@@ -191,37 +282,63 @@ class Store:
             row = db.execute(ORDER_SELECT + "WHERE o.idempotency_key = ?", (key,)).fetchone()
         return dict(row) if row else None
 
-    def retry(self, order_id: str, *, day: str, max_daily: int, max_attempts: int) -> str | None:
+    def _requeue(self, order_id: str, *, status: str, stage: str | None, day: str, max_daily: int,
+                 max_attempts: int) -> str | None:
+        """Recoloca na fila um pedido que está em `status`, na etapa dada (None mantém a atual)."""
         with self.tx() as db:
-            row = db.execute("SELECT status, upload_id FROM orders WHERE id = ?", (order_id,)).fetchone()
+            row = db.execute(
+                "SELECT status, stage, upload_id, wallet_id, charged FROM orders WHERE id = ?", (order_id,)
+            ).fetchone()
             if row is None:
                 return "not_found"
-            if row["status"] != "failed":
-                return "not_failed"
-            attempts = db.execute("SELECT COUNT(*) FROM jobs WHERE order_id = ?", (order_id,)).fetchone()[0]
-            if attempts >= max_attempts:
+            if row["status"] != status:
+                return f"not_{status}"
+            stage = stage or row["stage"]
+            if _jobs(db, order_id, stage) >= max_attempts:
                 return "no_retries_left"
             if db.execute("SELECT 1 FROM uploads WHERE id = ?", (row["upload_id"],)).fetchone() is None:
                 return "photo_missing"
             reason = _admit(db, day, max_daily)
             if reason:
                 return reason
+            charged = row["charged"]
+            if not charged:
+                reason = _charge(db, row["wallet_id"], stage)
+                if reason:
+                    return reason
+                charged = int(row["wallet_id"] is not None and stage == "final")
             db.execute(
-                "UPDATE orders SET status = 'queued', failure_code = NULL, updated_at = ? WHERE id = ?",
-                (now(), order_id),
+                "UPDATE orders SET status = 'queued', stage = ?, charged = ?, failure_code = NULL, updated_at = ? "
+                "WHERE id = ?",
+                (stage, charged, now(), order_id),
             )
-            db.execute("INSERT INTO jobs (order_id, day, created_at) VALUES (?, ?, ?)", (order_id, day, now()))
+            _queue_job(db, order_id, stage, day)
         return None
+
+    def retry(self, order_id: str, **limits: Any) -> str | None:
+        return self._requeue(order_id, status="failed", stage=None, **limits)
+
+    def approve(self, order_id: str, **limits: Any) -> str | None:
+        """O cliente aprovou a prévia: cobra o crédito e enfileira a animação."""
+        return self._requeue(order_id, status="preview_ready", stage="final", **limits)
+
+    def new_preview(self, order_id: str, **limits: Any) -> str | None:
+        return self._requeue(order_id, status="preview_ready", stage="preview", **limits)
 
     def delete_order(self, order_id: str) -> None:
         """Apaga foto, resultado e texto. Se houver geração em curso, o resultado é descartado depois."""
         with self.tx() as db:
-            row = db.execute("SELECT upload_id, result_path FROM orders WHERE id = ?", (order_id,)).fetchone()
+            row = db.execute(
+                "SELECT status, upload_id, result_path, preview_path FROM orders WHERE id = ?", (order_id,)
+            ).fetchone()
             if row is None:
                 return
-            paths = [row["result_path"], *_drop_upload(db, row["upload_id"])]
+            if row["status"] == "queued":  # a GPU ainda não começou
+                _refund(db, order_id)
+            paths = [row["result_path"], row["preview_path"], *_drop_upload(db, row["upload_id"])]
             db.execute(
-                "UPDATE orders SET status = 'deleted', inputs_text = NULL, result_path = NULL, updated_at = ? "
+                "UPDATE orders SET status = 'deleted', inputs_text = NULL, result_path = NULL, preview_path = NULL, "
+                "updated_at = ? "
                 "WHERE id = ?",
                 (now(), order_id),
             )
@@ -233,16 +350,18 @@ class Store:
         paths: list[str | None] = []
         with self.tx() as db:
             rows = db.execute(
-                "SELECT id, upload_id, result_path FROM orders "
-                "WHERE status IN ('queued', 'ready', 'failed') AND expires_at <= ?",
+                "SELECT id, status, upload_id, result_path, preview_path FROM orders "
+                "WHERE status IN ('queued', 'preview_ready', 'ready', 'failed') AND expires_at <= ?",
                 (t,),
             ).fetchall()
             for row in rows:
-                paths.append(row["result_path"])
+                if row["status"] == "queued":
+                    _refund(db, row["id"])
+                paths.extend([row["result_path"], row["preview_path"]])
                 paths.extend(_drop_upload(db, row["upload_id"]))
                 db.execute(
                     "UPDATE orders SET status = 'expired', inputs_text = NULL, result_path = NULL, "
-                    "updated_at = ? WHERE id = ?",
+                    "preview_path = NULL, updated_at = ? WHERE id = ?",
                     (t, row["id"]),
                 )
             orphans = db.execute(
@@ -256,6 +375,8 @@ class Store:
     def interrupt_processing(self, report: str) -> None:
         """Na inicialização, pedido preso em processing vira failed, sem nova geração automática."""
         with self.tx() as db:
+            for row in db.execute("SELECT id FROM orders WHERE status = 'processing'").fetchall():
+                _refund(db, row["id"])
             db.execute(
                 "UPDATE orders SET status = 'failed', failure_code = 'interrupted', report = ?, updated_at = ? "
                 "WHERE status = 'processing'",
@@ -267,7 +388,9 @@ class Store:
     def claim_next(self) -> dict[str, Any] | None:
         with self.tx() as db:
             row = db.execute(
-                "SELECT o.id, o.experience_slug, o.inputs_text, u.path AS photo_path, u.mime AS photo_mime "
+                "SELECT o.id, o.experience_slug, o.inputs_text, o.stage, o.preview_path, u.path AS photo_path, "
+                "u.mime AS photo_mime, "
+                "(SELECT COUNT(*) FROM jobs j WHERE j.order_id = o.id AND j.stage = o.stage) AS attempts "
                 "FROM orders o JOIN uploads u ON u.id = o.upload_id "
                 "WHERE o.status = 'queued' ORDER BY o.created_at LIMIT 1"
             ).fetchone()
@@ -275,6 +398,20 @@ class Store:
                 return None
             db.execute("UPDATE orders SET status = 'processing', updated_at = ? WHERE id = ?", (now(), row["id"]))
             return dict(row)
+
+    def finish_preview(self, order_id: str, *, data: bytes, report: str) -> None:
+        path = self.results_dir / f"{order_id}-previa-{uuid.uuid4().hex}.png"
+        path.write_bytes(data)
+        with self.tx() as db:
+            row = db.execute("SELECT status, preview_path FROM orders WHERE id = ?", (order_id,)).fetchone()
+            saved = row is not None and row["status"] == "processing"
+            if saved:
+                db.execute(
+                    "UPDATE orders SET status = 'preview_ready', preview_path = ?, preview_report = ?, "
+                    "updated_at = ? WHERE id = ?",
+                    (str(path), report, now(), order_id),
+                )
+        _remove([row["preview_path"] if saved else str(path)])
 
     def finish_ready(self, order_id: str, *, data: bytes, mime: str, width: int, height: int, report: str) -> bool:
         """Grava o resultado. Devolve False (e descarta o arquivo) se o pedido foi apagado durante a geração."""
@@ -293,6 +430,12 @@ class Store:
 
     def finish_failed(self, order_id: str, *, report: str) -> None:
         with self.tx() as db:
+            row = db.execute(
+                "SELECT status FROM orders WHERE id = ?", (order_id,)
+            ).fetchone()
+            if row is None or row["status"] not in ("processing", "deleted"):
+                return
+            _refund(db, order_id)
             db.execute(
                 "UPDATE orders SET status = 'failed', failure_code = 'generation_failed', report = ?, updated_at = ? "
                 "WHERE id = ? AND status = 'processing'",

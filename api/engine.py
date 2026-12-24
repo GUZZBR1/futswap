@@ -29,7 +29,7 @@ def _fake(req: WorkerRequest) -> WorkerResponse:
         return _fake_response(req, "video/mp4", b"SIMULACAO", width=480, height=832)
     img = Image.new("RGB", (832, 1024), (60, 60, 60))
     draw = ImageDraw.Draw(img)
-    draw.text((416, 512), "SIMULAÇÃO", font=ImageFont.load_default(size=96), fill=(255, 255, 255), anchor="mm")
+    draw.text((416, 512), "TESTE", font=ImageFont.load_default(size=96), fill=(255, 255, 255), anchor="mm")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return _fake_response(req, "image/png", buf.getvalue())

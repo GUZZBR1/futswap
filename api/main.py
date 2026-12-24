@@ -29,7 +29,7 @@ from fastapi import (
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
-from api import catalog, engine, moderation
+from api import catalog, engine, library, moderation
 from api.schemas import (
     Experience,
     FailureOut,
@@ -40,6 +40,8 @@ from api.schemas import (
     OrderIn,
     OrderOut,
     ResultOut,
+    WalletIn,
+    WalletOut,
 )
 from api.store import Store, later, now
 from harness.contracts import Asset
@@ -61,6 +63,8 @@ class Settings:
     data_dir: Path
     max_daily_jobs: int
     cookie_secure: bool
+    require_credits: bool = True
+    grant_key: str = ""  # segredo que o servidor do site usa para conceder créditos após o pagamento
 
 
 def settings_from_env() -> Settings:
@@ -68,6 +72,8 @@ def settings_from_env() -> Settings:
         data_dir=Path(os.environ.get("VIRAL_DATA_DIR", "artifacts/api")),
         max_daily_jobs=int(os.environ.get("VIRAL_MAX_DAILY_JOBS", "50")),
         cookie_secure=os.environ.get("VIRAL_COOKIE_SECURE", "1") != "0",
+        require_credits=os.environ.get("VIRAL_REQUIRE_CREDITS", "1") != "0",
+        grant_key=os.environ.get("VIRAL_GRANT_KEY", ""),
     )
 
 
@@ -106,7 +112,17 @@ class Worker(threading.Thread):
                 data=Path(job["photo_path"]).read_bytes(),
                 provenance_id=order_id,
             )
-            req = catalog.build_request(order_id, job["experience_slug"], job["inputs_text"], person)
+            slug, text = job["experience_slug"], job["inputs_text"]
+            if job["stage"] == "preview":
+                req = catalog.build_preview_request(order_id, slug, text, person)
+                req.seed = job["attempts"] - 1  # cada nova prévia sai diferente
+            else:
+                if job["preview_path"]:  # anima a imagem que o cliente aprovou, não a selfie
+                    person = Asset(
+                        role="person", mime="image/png", data=Path(job["preview_path"]).read_bytes(),
+                        provenance_id=order_id,
+                    )
+                req = catalog.build_request(order_id, slug, text, person)
             resp = engine.generate(req)
         except Exception as exc:
             logger.exception("geração falhou no pedido %s", order_id)
@@ -116,6 +132,9 @@ class Worker(threading.Thread):
         report = build_report(req, resp, time.perf_counter() - started, load_prices()).model_dump_json()
         if resp.status != "ok" or resp.data is None or resp.mime is None:
             self.store.finish_failed(order_id, report=report)
+            return
+        if job["stage"] == "preview":
+            self.store.finish_preview(order_id, data=resp.data, report=report)
             return
         if req.kind == "image":
             width, height = Image.open(io.BytesIO(resp.data)).size
@@ -166,6 +185,40 @@ def get_experience(slug: str) -> Experience:
     if experience is None:
         raise HTTPException(404, "Experiência não encontrada.")
     return experience
+
+
+# Biblioteca de reações prontas
+
+@router.get("/library")
+def list_library() -> list[dict[str, Any]]:
+    return [{**clip, "ready": library.published_file(clip["id"], "video") is not None} for clip in library.catalog()]
+
+
+def _clip_file(clip_id: str, kind: str, media_type: str, cache: str = "public, max-age=86400") -> FileResponse:
+    path = library.published_file(clip_id, kind)
+    if path is None:
+        raise HTTPException(404, "Clipe não encontrado.")
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": cache})
+
+
+@router.get("/library/{clip_id}/preview")
+def read_clip_preview(clip_id: str) -> FileResponse:
+    return _clip_file(clip_id, "preview", "video/mp4")
+
+
+@router.get("/library/{clip_id}/poster")
+def read_clip_poster(clip_id: str) -> FileResponse:
+    return _clip_file(clip_id, "poster", "image/jpeg")
+
+
+@router.get("/library/{clip_id}/video")
+def read_clip(clip_id: str, request: Request) -> FileResponse:
+    """O arquivo cheio exige ter comprado esta reação ou um passe; não gasta crédito."""
+    wallet_id = _wallet_id(request)
+    clips = request.app.state.store.get_wallet(wallet_id)["clips"] if wallet_id else None
+    if clips is not None and clip_id not in clips:
+        raise HTTPException(402, "Compre esta reação para baixar.")
+    return _clip_file(clip_id, "video", "video/mp4", cache="private, no-store")
 
 
 # Intenção
@@ -227,6 +280,45 @@ def create_upload(request: Request, file: UploadFile = File(...)) -> dict[str, s
     return {"uploadId": upload_id}
 
 
+# Créditos
+
+def _wallet_id(request: Request) -> str | None:
+    """Carteira do cabeçalho X-Wallet-Token. None quando a cobrança está desligada."""
+    if not request.app.state.settings.require_credits:
+        return None
+    token = request.headers.get("x-wallet-token", "")
+    wallet_id = _hash_token(token)
+    if not token or request.app.state.store.get_wallet(wallet_id) is None:
+        raise HTTPException(402, "Compre um pacote de créditos para criar.")
+    return wallet_id
+
+
+@router.post("/wallets", status_code=201, response_model=WalletOut, response_model_exclude_none=True)
+def grant_wallet(body: WalletIn, request: Request, x_grant_key: str = Header(default="")) -> WalletOut:
+    """Chamada só pelo servidor do site, depois de confirmar o pagamento."""
+    key = request.app.state.settings.grant_key
+    if not key or not hmac.compare_digest(x_grant_key.encode(), key.encode()):
+        raise HTTPException(403, "Não autorizado.")
+    if any(clip not in library.TEMPLATES for clip in body.clips or []):
+        raise HTTPException(422, "Reação desconhecida.")
+    # Determinístico: webhook e retorno do pagamento recebem o mesmo token para a mesma compra.
+    token = hmac.new(key.encode(), body.purchase_id.encode(), hashlib.sha256).hexdigest()
+    store: Store = request.app.state.store
+    store.grant_wallet(_hash_token(token), body.purchase_id, body.credits, body.clips)
+    wallet = store.get_wallet(_hash_token(token))
+    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"], clips=wallet["clips"],
+                     wallet_token=token)
+
+
+@router.get("/wallets/me", response_model=WalletOut, response_model_exclude_none=True)
+def read_wallet(request: Request) -> WalletOut:
+    wallet_id = _wallet_id(request)
+    if wallet_id is None:
+        raise HTTPException(404, "Créditos desligados neste servidor.")
+    wallet = request.app.state.store.get_wallet(wallet_id)
+    return WalletOut(credits=wallet["credits"], previews_left=wallet["previews_left"], clips=wallet["clips"])
+
+
 # Pedidos
 
 def _cookie_name(order_id: str) -> str:
@@ -252,7 +344,12 @@ def _order_out(row: dict[str, Any]) -> OrderOut:
     failure = None
     if row["status"] == "failed":
         failure = FailureOut(code=row["failure_code"], can_retry=row["attempts"] < MAX_ATTEMPTS)
+    preview_url, remaining = None, None
+    if row["status"] == "preview_ready":
+        preview_url = f"/v1/orders/{row['id']}/preview"
+        remaining = max(MAX_ATTEMPTS - row["attempts"], 0)
     return OrderOut(
+        preview_url=preview_url, previews_remaining=remaining,
         id=row["id"], experience_slug=row["experience_slug"], status=row["status"],
         created_at=row["created_at"], updated_at=row["updated_at"], result=result, failure=failure,
     )
@@ -310,6 +407,8 @@ def create_order(
     if min(upload["width"], upload["height"]) < catalog.PHOTO_MIN_SIDE:
         raise HTTPException(422, f"A foto precisa ter lado menor de pelo menos {catalog.PHOTO_MIN_SIDE} px.")
 
+    wallet_id = _wallet_id(request)
+    stage = "preview" if experience.type == "video" else "final"
     order_id = uuid.uuid4().hex
     token = secrets.token_urlsafe(32)
     t = now()
@@ -320,10 +419,13 @@ def create_order(
             "upload_id": body.upload_id, "terms_version": body.accepted_terms_version,
             "accepted_at": t, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
             "created_at": t, "updated_at": t, "expires_at": later(t),
+            "wallet_id": wallet_id, "stage": stage,
         },
         day=t[:10],
         max_daily=settings.max_daily_jobs,
     )
+    if reason in ("no_credits", "no_previews"):
+        raise HTTPException(402, RETRY_MESSAGES[reason][1])
     if reason == "daily_limit":
         raise HTTPException(429, "Limite diário de gerações atingido. Tente amanhã.")
     if reason == "queue_full":
@@ -364,14 +466,16 @@ RETRY_MESSAGES = {
     "photo_missing": (409, "A foto expirou. Faça um novo pedido."),
     "daily_limit": (429, "Limite diário de gerações atingido. Tente amanhã."),
     "queue_full": (429, "Fila cheia. Tente de novo em alguns minutos."),
+    "not_preview_ready": (409, "Não há prévia esperando aprovação."),
+    "no_credits": (402, "Seus créditos acabaram."),
+    "no_previews": (402, "Você usou todas as prévias do seu pacote."),
 }
 
 
-@router.post("/orders/{order_id}/retry", response_model=OrderOut, response_model_exclude_none=True)
-def retry_order(order_id: str, request: Request) -> OrderOut:
+def _requeue(order_id: str, request: Request, action: str) -> OrderOut:
     _authorized_order(request, order_id)
     store: Store = request.app.state.store
-    reason = store.retry(
+    reason = getattr(store, action)(
         order_id,
         day=now()[:10],
         max_daily=request.app.state.settings.max_daily_jobs,
@@ -381,6 +485,29 @@ def retry_order(order_id: str, request: Request) -> OrderOut:
         status, message = RETRY_MESSAGES[reason]
         raise HTTPException(status, message)
     return _order_out(store.get_order(order_id))
+
+
+@router.post("/orders/{order_id}/retry", response_model=OrderOut, response_model_exclude_none=True)
+def retry_order(order_id: str, request: Request) -> OrderOut:
+    return _requeue(order_id, request, "retry")
+
+
+@router.get("/orders/{order_id}/preview")
+def read_preview(order_id: str, request: Request) -> FileResponse:
+    row = _authorized_order(request, order_id)
+    if row["status"] != "preview_ready" or not row["preview_path"]:
+        raise HTTPException(409, "Prévia ainda não disponível.")
+    return FileResponse(row["preview_path"], media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/orders/{order_id}/preview", response_model=OrderOut, response_model_exclude_none=True)
+def another_preview(order_id: str, request: Request) -> OrderOut:
+    return _requeue(order_id, request, "new_preview")
+
+
+@router.post("/orders/{order_id}/approve", response_model=OrderOut, response_model_exclude_none=True)
+def approve_order(order_id: str, request: Request) -> OrderOut:
+    return _requeue(order_id, request, "approve")
 
 
 @router.delete("/orders/{order_id}", status_code=204)

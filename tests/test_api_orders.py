@@ -24,7 +24,7 @@ def photo(size=(600, 800)):
 
 
 def make_client(data_dir, max_daily=50):
-    return TestClient(create_app(Settings(data_dir, max_daily_jobs=max_daily, cookie_secure=False)))
+    return TestClient(create_app(Settings(data_dir, max_daily_jobs=max_daily, cookie_secure=False, require_credits=False)))
 
 
 @pytest.fixture
@@ -71,8 +71,8 @@ def wait_status(client, order_id, token, statuses, timeout=10):
 def test_full_flow_to_ready_and_result_download(client):
     catalog = client.get("/v1/experiences").json()
     assert [e["slug"] for e in catalog] == [
-        "gol-no-estadio", "selfie-na-arquibancada", "chute-no-gramado", "comemoracao-em-video",
-        "reacao-irritada",
+        "gol-no-estadio", "selfie-na-arquibancada", "chute-no-gramado", "camisa-do-seu-time",
+        "comemoracao-em-video", "reacao-irritada",
     ]
     assert "price" not in catalog[0] and "preview" not in catalog[0]
 
@@ -115,6 +115,8 @@ def test_video_order_reaches_ready_and_serves_mp4(client, monkeypatch, tmp_path)
     up = send_upload(client)
     body = create_order(client, up, KEY.format("video"), slug=slug).json()
     order_id, token = body["order"]["id"], body["accessToken"]
+    wait_status(client, order_id, token, {"preview_ready", "failed"})
+    assert client.post(f"/v1/orders/{order_id}/approve", headers=bearer(token)).status_code == 200
 
     done = wait_status(client, order_id, token, {"ready", "failed"})
 
