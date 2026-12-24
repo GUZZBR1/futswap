@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 import modal
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from api.catalog import CENAS, _IDENTITY, _SKIN, _plain
 from harness.contracts import Asset, WorkerRequest, WorkerResponse
@@ -120,7 +120,8 @@ def grade(
     """Uma linha por cena; a primeira coluna é a referência. O número na imagem é o que vai no CSV."""
     w, h = 208, 256
     folha = Image.new("RGB", (w * (len(seeds) + 1), h * len(cenas)), "black")
-    ref = Image.open(foto).convert("RGB")
+    # Fotos de celular guardam a rotação no EXIF; o worker aplica a mesma correção antes de gerar.
+    ref = ImageOps.exif_transpose(Image.open(foto)).convert("RGB")
     ref.thumbnail((w, h))
     for linha in range(len(cenas)):
         folha.paste(ref, (0, linha * h))
