@@ -5,6 +5,7 @@ export const oferta = {
   demo: true,
   vendidos: 117,
   online: 4, // usado só no demo; fora dele a página conta os visitantes de verdade
+  creditos: 5, // por mês no Passe Livre; 1 crédito = 1 foto ou 1 vídeo. No avulso, cada item vale 1 crédito
   mensal: 29, // preço de exemplo do Passe Livre, por mês
   avulso: { foto: 19, video: 39 }, // preços de exemplo de uma cena no plano individual
 };
@@ -35,4 +36,4 @@ export const precoDe = (item) => oferta.avulso[item.split(":")[2]];
 export const somaDe = (itens) => itens.reduce((t, i) => t + precoDe(i), 0);
 export const itemValido = (item) => catalogo.some((c) => clubes.some(([v]) => formatos.some(([f]) => `${c.id}:${v}:${f}` === item)));
 
-export const beneficios = ["Todas as cenas, com o seu time", "Cenas novas toda semana", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];
+export const beneficios = [`${oferta.creditos} créditos por mês: cada um vira uma foto ou um vídeo`, "Prévia antes de animar", "Reações prontas da biblioteca", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];

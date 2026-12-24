@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { loadStripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
+import { COMPRA, guardaCarteira } from "./api-cliente";
 import { catalogo, clubes, formatos, imagemDe, miniatura, precoDe, somaDe } from "./config";
 
 const chavePublica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
@@ -11,7 +12,7 @@ let stripePromise;
 const carregaStripe = () => (stripePromise ??= loadStripe(chavePublica));
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function Confirmacao({ pago, avulso }) {
+function Confirmacao({ pago }) {
   return (
     <div className="confirma" role="status">
       <svg viewBox="0 0 120 120" width="132" height="132" aria-hidden="true">
@@ -26,16 +27,14 @@ function Confirmacao({ pago, avulso }) {
         )}
       </svg>
       <h3>{pago ? "Compra confirmada" : "Confirmando o pagamento…"}</h3>
-      <p>{!pago ? "Só um instante." : avulso ? "Pagamento das cenas avulsas confirmado." : "Liberando o seu estúdio."}</p>
+      <p>{pago ? "Créditos liberados. Abrindo o seu estúdio." : "Só um instante."}</p>
     </div>
   );
 }
 
 // sessao: id vindo do retorno do Stripe (meios de pagamento que redirecionam)
-export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar, onAvulsoPago, onLiberado }) {
+export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar, onLiberado }) {
   const preco = itens ? somaDe(itens) : vitalicio;
-  const [voltouAvulso, setVoltouAvulso] = useState(false); // retorno do Stripe de uma compra avulsa
-  const avulso = Boolean(itens) || voltouAvulso;
   const [passo, setPasso] = useState(sessao ? "confirmando" : "pagar");
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState("");
@@ -56,9 +55,13 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
       const id = sessao || dados?.id;
       for (let i = 0; i < 20 && vivo; i++) {
         await espera(i ? 1500 : 1600);
-        if (dados?.simulado) break;
+        if (dados?.simulado) { if (dados.walletToken) guardaCarteira(dados.walletToken); break; }
         const r = await fetch(`/api/checkout?session_id=${id}`).then((x) => x.json()).catch(() => ({}));
-        if (r.pago) { if (r.avulso) setVoltouAvulso(true); break; }
+        if (r.pago) {
+          localStorage.setItem(COMPRA, id);
+          if (r.walletToken) guardaCarteira(r.walletToken);
+          break;
+        }
         const naoPagou = r.status === "open" || r.status === "expired";
         if (i === 19 || naoPagou) {
           if (vivo) {
@@ -77,10 +80,9 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
 
   useEffect(() => {
     if (passo !== "pronto") return;
-    // compra avulsa não libera o estúdio inteiro
-    const t = setTimeout(avulso ? onAvulsoPago : onLiberado, 2200);
+    const t = setTimeout(onLiberado, 2200);
     return () => clearTimeout(t);
-  }, [passo, avulso, onAvulsoPago, onLiberado]);
+  }, [passo, onLiberado]);
 
   async function pagar() {
     setErro("");
@@ -143,7 +145,7 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
                 </EmbeddedCheckoutProvider>
               </div>
             )}
-            {(passo === "confirmando" || passo === "pronto") && <Confirmacao pago={passo === "pronto"} avulso={avulso} />}
+            {(passo === "confirmando" || passo === "pronto") && <Confirmacao pago={passo === "pronto"} />}
           </motion.div>
         </AnimatePresence>
       </motion.div>

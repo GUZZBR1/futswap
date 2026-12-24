@@ -100,8 +100,6 @@ export default function Planos() {
     : completo ? { texto: `Pagar R$${total}`, ok: true } : { texto: "Escolha foto ou vídeo" };
   const comprar = () => setCompra(avulso ? { itens } : { time });
   const fechar = useCallback(() => setCompra(null), []);
-  // pago: o pedido esvazia para ninguém pagar duas vezes
-  const avulsoPago = useCallback(() => { setCompra(null); setEscolhas({}); setEtapa(1); setTime(null); }, []);
   const liberar = useCallback(() => { localStorage.setItem("futswap-acesso", "1"); router.push("/"); }, [router]);
 
   const listaTimes = (
@@ -150,7 +148,7 @@ export default function Planos() {
             <div className="bloco">
               <h1>Passe Livre mensal</h1>
               <p className="preco"><b>R${passe}</b> por mês</p>
-              <p className="ajuda">Todas as cenas com o seu time enquanto a assinatura estiver ativa.</p>
+              <p className="ajuda">{oferta.creditos} créditos todo mês para usar com o seu time.</p>
             </div>
           )}
 
@@ -202,9 +200,9 @@ export default function Planos() {
                 <button type="button" className="btn-shine-light outra" onClick={() => setEtapa(2)}>+ Adicionar outra cena</button>
               </Passo>
 
-              {etapa === 3 && total > passe && (
+              {etapa === 3 && total > passe && itens.length <= oferta.creditos && (
                 <button type="button" className="subir cromo" onClick={() => setPlano("passe")}>
-                  Sai mais barato: o <b>Passe Livre</b> custa R${passe} por mês e libera todas as cenas{` do ${clube}`}.
+                  Sai mais barato: o <b>Passe Livre</b> custa R${passe} por mês e dá {oferta.creditos} créditos para o {clube}.
                 </button>
               )}
             </>
@@ -221,7 +219,7 @@ export default function Planos() {
         </section>
       </main>
 
-      <AnimatePresence>{compra && <Compra preco={passe} itens={compra.itens} time={compra.time} sessao={compra.sessao} onFechar={fechar} onAvulsoPago={avulsoPago} onLiberado={liberar} />}</AnimatePresence>
+      <AnimatePresence>{compra && <Compra preco={passe} itens={compra.itens} time={compra.time} sessao={compra.sessao} onFechar={fechar} onLiberado={liberar} />}</AnimatePresence>
     </MotionConfig>
   );
 }

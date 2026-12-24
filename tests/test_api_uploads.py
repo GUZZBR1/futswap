@@ -10,7 +10,7 @@ from api.main import Settings, create_app
 
 @pytest.fixture
 def client(tmp_path):
-    with TestClient(create_app(Settings(tmp_path / "api", max_daily_jobs=50, cookie_secure=False))) as c:
+    with TestClient(create_app(Settings(tmp_path / "api", max_daily_jobs=50, cookie_secure=False, require_credits=False))) as c:
         yield c
 
 

@@ -1,49 +1,129 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { motion } from "motion/react";
+import { api, arquivo, CARTEIRA, COMPRA, guardaCarteira, saldoTotal } from "./api-cliente";
 
-// "chaves" são os começos de palavra que puxam cada modelo
-const modelos = [
-  { id: "camisa", nome: "Você com a camisa do seu time", tipo: "foto", chaves: ["camisa", "uniforme", "manto", "vest"] },
-  { id: "estadio", nome: "De torcedor a jogador", tipo: "vídeo", chaves: ["gol", "jog", "campo", "estadio", "partida", "chut", "golac", "entrada"] },
-  { id: "casa", nome: "Ídolo na sua casa", tipo: "vídeo", chaves: ["casa", "churras", "visita", "idolo", "neymar", "amigo", "sala", "familia"] },
-  { id: "contratacao", nome: "Anúncio de contratação", tipo: "foto", chaves: ["contrat", "anunc", "reforc", "apresenta", "mercado", "assin"] },
-  { id: "campeao", nome: "Campeão por um dia", tipo: "vídeo", chaves: ["campe", "taca", "titulo", "final", "trofeu", "medalha", "levant"] },
-];
-const clubes = { flamengo: "flamengo", corinthians: "corinthians", palmeiras: "palmeiras", "sao paulo": "saopaulo", santos: "santos", gremio: "gremio" };
-const ideias = ["Levantando a taça na final", "Meu ídolo no churrasco lá em casa", "Anunciado como reforço do Santos"];
-const limpa = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const TERMOS = "2026-12-23";
+const PEDIDO = "futswap-pedido"; // pedido em andamento, para sobreviver a um recarregamento
+const capas = { "gol-no-estadio": "gol", "selfie-na-arquibancada": "arquibancada", "chute-no-gramado": "chute", "camisa-do-seu-time": "camisa", "comemoracao-em-video": "comemoracao", "reacao-irritada": "reacao" };
+const ideias = ["Camisa amarela", "Estádio lotado à noite", "Chuva no gramado"];
+const esperando = ["queued", "processing"];
 
 const semAssinatura = () => () => {};
 const temVoz = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
 export default function Compositor({ onSair }) {
   const [texto, setTexto] = useState("");
+  const [cenas, setCenas] = useState([]);
   const [escolha, setEscolha] = useState(null);
-  const [foto, setFoto] = useState(null);
+  const [foto, setFoto] = useState(null); // { arquivo, url }
+  const [aceito, setAceito] = useState(false);
   const [ouvindo, setOuvindo] = useState(false);
-  const [fase, setFase] = useState("editando");
+  const [pedido, setPedido] = useState(null); // { id, token }
+  const [estado, setEstado] = useState(null); // pedido como a API devolve
+  const [midia, setMidia] = useState(null); // { url, video }
+  const [saldo, setSaldo] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
   const mic = useRef(null);
   const voz = useSyncExternalStore(semAssinatura, temVoz, () => false);
+  const atual = cenas.find((c) => c.slug === escolha) || cenas[0];
 
-  const t = limpa(texto);
-  const palavras = t.split(/\W+/);
-  const ordenados = modelos
-    .map((m) => ({ ...m, pontos: m.chaves.filter((c) => palavras.some((p) => p.startsWith(c))).length }))
-    .sort((a, b) => b.pontos - a.pontos);
-  const atual = ordenados.find((m) => m.id === escolha) || ordenados[0];
-  const clube = Object.entries(clubes).find(([nome]) => t.includes(nome))?.[1];
+  const atualizaSaldo = useCallback(() => saldoTotal().then(setSaldo), []);
 
-  useEffect(() => () => mic.current?.abort(), []);
-  useEffect(() => () => { if (foto) URL.revokeObjectURL(foto); }, [foto]);
   useEffect(() => {
-    if (fase !== "gerando") return;
-    const id = setTimeout(() => setFase("pronto"), 2600);
-    return () => clearTimeout(id);
-  }, [fase]);
+    (async () => {
+      const compra = localStorage.getItem(COMPRA);
+      if (compra && !localStorage.getItem(CARTEIRA)) {
+        const r = await fetch(`/api/checkout?session_id=${compra}`).then((x) => x.json()).catch(() => ({}));
+        if (r.walletToken) guardaCarteira(r.walletToken);
+      }
+      atualizaSaldo();
+      api("/experiences").then((r) => r.json()).then((l) => setCenas(l.filter((c) => c.availability === "available"))).catch((e) => setErro(e.message));
+      const salvo = localStorage.getItem(PEDIDO);
+      if (salvo) setPedido(JSON.parse(salvo));
+    })();
+    return () => mic.current?.abort();
+  }, [atualizaSaldo]);
 
-  function escreve(v) { setTexto(v); setEscolha(null); setFase("editando"); }
+  useEffect(() => () => { if (foto) URL.revokeObjectURL(foto.url); }, [foto]);
+  useEffect(() => () => { if (midia) URL.revokeObjectURL(midia.url); }, [midia]);
+
+  // acompanha o pedido até a prévia, o resultado ou a falha
+  const rodando = !estado || esperando.includes(estado.status);
+  useEffect(() => {
+    if (!pedido || !rodando) return;
+    let vivo = true;
+    const id = setInterval(async () => {
+      try {
+        const o = await (await api(`/orders/${pedido.id}`, { token: pedido.token })).json();
+        if (!vivo) return;
+        if (!esperando.includes(o.status)) {
+          const caminho = o.previewUrl || o.result?.media.url;
+          if (caminho) {
+            const url = await arquivo(caminho, pedido.token);
+            if (vivo) setMidia({ url, video: !!o.result?.media.mime.startsWith("video/") });
+          }
+          atualizaSaldo();
+          if (["deleted", "expired"].includes(o.status)) descarta();
+        }
+        if (vivo) setEstado(o);
+      } catch (e) {
+        if (vivo) setErro(e.message);
+      }
+    }, 1500);
+    return () => { vivo = false; clearInterval(id); };
+  }, [pedido, rodando, atualizaSaldo]);
+
+  function descarta() {
+    localStorage.removeItem(PEDIDO);
+    setPedido(null);
+    setEstado(null);
+    setMidia(null);
+    setFoto(null);
+  }
+
+  async function executa(acao) {
+    setErro("");
+    setOcupado(true);
+    try {
+      await acao();
+    } catch (e) {
+      setErro(e.message);
+    }
+    setOcupado(false);
+    atualizaSaldo();
+  }
+
+  const criar = () => executa(async () => {
+    const corpo = new FormData();
+    corpo.append("file", foto.arquivo);
+    const { uploadId } = await (await api("/uploads", { method: "POST", body: corpo })).json();
+    const r = await api("/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ experienceSlug: atual.slug, inputs: texto.trim() ? { text: texto.trim() } : {}, uploadId, acceptedTermsVersion: TERMOS }),
+    });
+    const { order, accessToken } = await r.json();
+    const novo = { id: order.id, token: accessToken };
+    localStorage.setItem(PEDIDO, JSON.stringify(novo));
+    setEstado(order);
+    setPedido(novo);
+  });
+
+  // aprovar a prévia, pedir outra ou tentar de novo
+  const age = (acao) => executa(async () => {
+    const o = await (await api(`/orders/${pedido.id}/${acao}`, { method: "POST", token: pedido.token })).json();
+    setMidia(null);
+    setEstado(o);
+  });
+
+  const apagar = () => executa(async () => {
+    await api(`/orders/${pedido.id}`, { method: "DELETE", token: pedido.token });
+    descarta();
+  });
 
   function ditar() {
     if (ouvindo) return mic.current?.stop();
@@ -52,7 +132,7 @@ export default function Compositor({ onSair }) {
     const antes = texto ? `${texto.trim()} ` : "";
     r.lang = "pt-BR";
     r.interimResults = true;
-    r.onresult = (e) => escreve(antes + [...e.results].map((x) => x[0].transcript).join(""));
+    r.onresult = (e) => setTexto(antes + [...e.results].map((x) => x[0].transcript).join(""));
     r.onend = () => setOuvindo(false);
     r.onerror = () => setOuvindo(false);
     mic.current = r;
@@ -60,45 +140,64 @@ export default function Compositor({ onSair }) {
     setOuvindo(true);
   }
 
+  const status = estado?.status;
+
   return (
     <motion.section className="estudio" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
-      <p className="selo">✓ Passe Livre ativo</p>
-      <h1>O que você quer viver?<span>Escreva ou fale. A cena se monta sozinha.</span></h1>
+      <p className="selo">{saldo ? `${saldo.credits} ${saldo.credits === 1 ? "crédito" : "créditos"}` : "✓ Estúdio liberado"}</p>
+      <h1>O que você quer viver?<span>Escolha a cena, envie sua foto e aprove o resultado.</span></h1>
+      <p className="rotulo"><Link href="/biblioteca">Ver reações prontas para postar →</Link></p>
 
-      <div className={`compositor ${ouvindo ? "ouvindo" : ""}`}>
-        <textarea value={texto} onChange={(e) => escreve(e.target.value)} maxLength={200} rows={3} aria-label="Descreva a cena" placeholder="Ex.: eu levantando a taça na final…" />
-        <div className="acoes">
-          <label className="redondo" title="Sua foto">
-            {foto ? <img src={foto} alt="Sua foto" /> : "＋"}
-            <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto(URL.createObjectURL(e.target.files[0]))} />
-          </label>
-          {voz && <button className={`redondo ${ouvindo ? "ativo" : ""}`} onClick={ditar} aria-pressed={ouvindo} aria-label="Falar">🎤</button>}
-          <AnimatePresence>{clube && <motion.img className="escudo" src={`/clubes/${clube}.png`} alt={clube} initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} />}</AnimatePresence>
-          <button className="btn-shine gerar" disabled={!texto.trim() || fase === "gerando"} onClick={() => setFase("gerando")}>{fase === "gerando" ? "Gerando…" : "Criar"}</button>
+      {!pedido && (
+        <>
+          <div className={`compositor ${ouvindo ? "ouvindo" : ""}`}>
+            <textarea value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={200} rows={2} aria-label="Detalhes da cena" placeholder="Detalhes (opcional)" />
+            <div className="acoes">
+              <label className="redondo" title="Sua foto">
+                {foto ? <img src={foto.url} alt="Sua foto" /> : "＋"}
+                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
+              </label>
+              {voz && <button className={`redondo ${ouvindo ? "ativo" : ""}`} onClick={ditar} aria-pressed={ouvindo} aria-label="Falar">🎤</button>}
+              <button className="btn-shine gerar" disabled={!foto || !aceito || !atual || ocupado} onClick={criar}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Ver prévia" : "Criar"}</button>
+            </div>
+          </div>
+          <label className="rotulo"><input type="checkbox" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /> A foto é minha e sou maior de 18 anos.</label>
+          <div className="ideias">{ideias.map((i) => <button key={i} className="btn-shine-light" onClick={() => setTexto(i)}>{i}</button>)}</div>
+          <p className="rotulo">Cenas disponíveis</p>
+          <div className="modelos">
+            {cenas.map((c) => (
+              <button key={c.slug} onClick={() => setEscolha(c.slug)} aria-pressed={atual?.slug === c.slug} className={`modelo cromo ${atual?.slug === c.slug ? "sel" : ""}`}>
+                <img className="foto zoom" src={`/cenas/flamengo/${capas[c.slug] || "estadio"}.jpg`} alt="" />
+                <span className="rodape-card">{c.title}<small>{c.type === "video" ? "vídeo" : "foto"}</small></span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {pedido && (
+        <div className="resultado cromo" aria-live="polite">
+          {midia && (midia.video ? <video src={midia.url} controls autoPlay loop muted playsInline /> : <img src={midia.url} alt={status === "preview_ready" ? "Prévia" : "Resultado"} />)}
+          {rodando && <p>Montando a cena…</p>}
+          {status === "preview_ready" && (
+            <>
+              <p>Gostou desta imagem? Só ela será animada.</p>
+              <button className="btn-shine grande" disabled={ocupado} onClick={() => age("approve")}>Animar esta (1 crédito)</button>
+              {estado.previewsRemaining > 0 && <button className="sair" disabled={ocupado} onClick={() => age("preview")}>Gerar outra imagem (restam {estado.previewsRemaining})</button>}
+            </>
+          )}
+          {status === "ready" && midia && <p><a href={midia.url} download={midia.video ? "futswap.mp4" : "futswap.png"}>Baixar</a> · gerado por IA</p>}
+          {status === "failed" && (
+            <>
+              <p>Não deu certo desta vez. Seu crédito não foi gasto.</p>
+              {estado.failure?.canRetry && <button className="btn-shine grande" disabled={ocupado} onClick={() => age("retry")}>Tentar de novo</button>}
+            </>
+          )}
+          {!rodando && <button className="sair" disabled={ocupado} onClick={apagar}>Apagar e começar outra</button>}
         </div>
-      </div>
+      )}
 
-      <div className="ideias">{ideias.map((i) => <button key={i} className="btn-shine-light" onClick={() => escreve(i)}>{i}</button>)}</div>
-
-      <p className="rotulo" aria-live="polite">{atual.pontos || escolha ? `Modelo escolhido: ${atual.nome}` : "Modelos disponíveis"}</p>
-      <div className="modelos">
-        {ordenados.map((m) => (
-          <motion.button layout key={m.id} onClick={() => { setEscolha(m.id); setFase("editando"); }} aria-pressed={atual.id === m.id}
-            className={`modelo cromo ${atual.id === m.id ? "sel" : ""}`} animate={{ opacity: !t.trim() || m.pontos || atual.id === m.id ? 1 : 0.4 }} transition={{ type: "spring", damping: 28, stiffness: 240 }}>
-            <img className="foto zoom" src={`/cenas/flamengo/${m.id}.jpg`} alt="" />
-            <span className="rodape-card">{m.nome}<small>{m.tipo}</small></span>
-          </motion.button>
-        ))}
-      </div>
-
-      <AnimatePresence>
-        {fase !== "editando" && (
-          <motion.div className="resultado cromo" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
-            <motion.img src={`/cenas/${clube || "flamengo"}/${atual.id}.jpg`} alt="Prévia" animate={{ filter: fase === "gerando" ? "blur(22px)" : "blur(0px)" }} transition={{ duration: 0.8 }} />
-            <p>{fase === "gerando" ? "Montando a cena…" : "Prévia de demonstração: a geração com IA ainda não está ligada."}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {erro && <p className="erro" role="alert">{erro}</p>}
 
       <button className="sair" onClick={onSair}>Voltar para a página de venda (protótipo)</button>
     </motion.section>

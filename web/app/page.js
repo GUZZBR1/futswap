@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, MotionConfig, animate, motion, useAnimationFrame, useMotionValue, useMotionValueEvent, useInView, useReducedMotion } from "motion/react";
 import { catalogo, cenas, clubes, miniatura, oferta } from "./config";
+import Galeria from "./galeria";
 import Logo from "./logo";
 import Compositor from "./compositor";
 
@@ -343,7 +344,7 @@ export default function Home() {
           <a className="shrink-0" href="#"><Logo /></a>
           {liberado ? <span className="selo ml-auto">✓ Liberado</span> : (
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <a className="btn-shine-light rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap max-sm:hidden" href="#viral">Demo grátis</a>
+            <a className="btn-shine-light rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap max-sm:hidden" href="#reacoes">Reações</a>
             <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href="/planos">Quero o FutSwap</a>
           </div>
           )}
@@ -423,6 +424,13 @@ export default function Home() {
           <Camisas />
         </section>
 
+        <section id="reacoes" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-36 text-center sm:px-6">
+          <Titulo a="A reação já está pronta." b="É só postar." />
+          <p className="mx-auto mt-5 mb-8 max-w-xl text-[16px] leading-relaxed text-ink-2">Torcedores fictícios, gerados por IA, para a sua página de futebol.</p>
+          <Galeria limite={6} />
+          <div className="mt-8"><Secundario href="/biblioteca">Ver todas as reações</Secundario></div>
+        </section>
+
         <section className="pt-36">
           <h2 className="px-4 text-center text-[38px] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-[52px]"><Letras texto="E o que os clientes dizem." /></h2>
           <div className="mx-auto mt-10 flex max-w-6xl flex-wrap justify-center gap-3">
@@ -453,7 +461,7 @@ export default function Home() {
             <a className="escolha-cartao destaque-passe" href="/planos">
               <small>Passe Livre</small>
               <b>R${oferta.mensal}<i> por mês</i></b>
-              <p>Todas as cenas do seu time. Cancele quando quiser.</p>
+              <p>{oferta.creditos} créditos todo mês para o seu time. Cancele quando quiser.</p>
               <span className="btn-shine">Ver o Passe Livre</span>
             </a>
             <a className="escolha-cartao" href="/planos?plano=avulso">
@@ -477,6 +485,7 @@ export default function Home() {
           </div>
           <nav aria-label="Rodapé">
             <a href="#cenas">Exemplos</a>
+            <a href="/biblioteca">Reações</a>
             <a href="/planos">Passe Livre</a>
             <a href="/planos?plano=avulso">Lance Avulso</a>
           </nav>

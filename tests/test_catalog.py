@@ -56,7 +56,7 @@ def test_video_request_is_accepted_by_the_video_worker(monkeypatch, tmp_path):
     params = check_params(req)
     assert params["driving"].data == b"video" and params["person"].data == b"foto"
     assert (params["mode"], params["resolution"], params["steps"], params["few_step_lora"]) == (
-        "animate", "720p", 20, False,
+        "animate", "720p", 8, True,
     )
     resp = engine._fake(req)
     assert resp.mime == "video/mp4" and resp.width and resp.height
@@ -71,3 +71,9 @@ def test_missing_driving_video_fails(monkeypatch, tmp_path):
 def test_scene_prompts_do_not_name_what_must_not_be_drawn():
     for prompt in catalog.CENAS.values():
         assert not {"logo", "crest", "lettering", "beard"} & set(prompt.lower().replace(",", " ").split())
+
+
+def test_video_prompt_ignores_the_order_text_so_it_stays_cached():
+    person = catalog.Asset(role="person", mime="image/png", data=b"x", provenance_id="p")
+    req = catalog.build_request("j", "reacao-irritada", "de boné", person)
+    assert req.prompt == catalog.TEMPLATES["reacao-irritada"].spec.prompt

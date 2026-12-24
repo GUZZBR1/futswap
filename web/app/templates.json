@@ -1,0 +1,194 @@
+[
+ {
+  "id": "tonho-gol",
+  "persona": "tonho",
+  "personaName": "Tonho",
+  "reaction": "gol",
+  "title": "Gol!",
+  "emotion": "alegria"
+ },
+ {
+  "id": "bia-gol",
+  "persona": "bia",
+  "personaName": "Bia",
+  "reaction": "gol",
+  "title": "Gol!",
+  "emotion": "alegria"
+ },
+ {
+  "id": "seu-ze-gol-no-fim",
+  "persona": "seu-ze",
+  "personaName": "Seu Zé",
+  "reaction": "gol-no-fim",
+  "title": "Gol aos 49",
+  "emotion": "alegria"
+ },
+ {
+  "id": "nando-gol-no-fim",
+  "persona": "nando",
+  "personaName": "Nando",
+  "reaction": "gol-no-fim",
+  "title": "Gol aos 49",
+  "emotion": "alegria"
+ },
+ {
+  "id": "cida-campeao",
+  "persona": "cida",
+  "personaName": "Dona Cida",
+  "reaction": "campeao",
+  "title": "É campeão",
+  "emotion": "alegria"
+ },
+ {
+  "id": "juca-campeao",
+  "persona": "juca",
+  "personaName": "Juca",
+  "reaction": "campeao",
+  "title": "É campeão",
+  "emotion": "alegria"
+ },
+ {
+  "id": "rafa-deboche",
+  "persona": "rafa",
+  "personaName": "Rafa",
+  "reaction": "deboche",
+  "title": "Deboche no rival",
+  "emotion": "deboche"
+ },
+ {
+  "id": "tonho-deboche",
+  "persona": "tonho",
+  "personaName": "Tonho",
+  "reaction": "deboche",
+  "title": "Deboche no rival",
+  "emotion": "deboche"
+ },
+ {
+  "id": "lurdes-risada",
+  "persona": "lurdes",
+  "personaName": "Lurdes",
+  "reaction": "risada",
+  "title": "Frango do goleiro",
+  "emotion": "deboche"
+ },
+ {
+  "id": "nando-risada",
+  "persona": "nando",
+  "personaName": "Nando",
+  "reaction": "risada",
+  "title": "Frango do goleiro",
+  "emotion": "deboche"
+ },
+ {
+  "id": "cida-raiva-do-juiz",
+  "persona": "cida",
+  "personaName": "Dona Cida",
+  "reaction": "raiva-do-juiz",
+  "title": "Raiva do juiz",
+  "emotion": "raiva"
+ },
+ {
+  "id": "juca-raiva-do-juiz",
+  "persona": "juca",
+  "personaName": "Juca",
+  "reaction": "raiva-do-juiz",
+  "title": "Raiva do juiz",
+  "emotion": "raiva"
+ },
+ {
+  "id": "bia-var",
+  "persona": "bia",
+  "personaName": "Bia",
+  "reaction": "var",
+  "title": "VAR anulou",
+  "emotion": "raiva"
+ },
+ {
+  "id": "seu-ze-var",
+  "persona": "seu-ze",
+  "personaName": "Seu Zé",
+  "reaction": "var",
+  "title": "VAR anulou",
+  "emotion": "raiva"
+ },
+ {
+  "id": "juca-penalti-perdido",
+  "persona": "juca",
+  "personaName": "Juca",
+  "reaction": "penalti-perdido",
+  "title": "Pênalti perdido",
+  "emotion": "desespero"
+ },
+ {
+  "id": "rafa-penalti-perdido",
+  "persona": "rafa",
+  "personaName": "Rafa",
+  "reaction": "penalti-perdido",
+  "title": "Pênalti perdido",
+  "emotion": "desespero"
+ },
+ {
+  "id": "tonho-rebaixamento",
+  "persona": "tonho",
+  "personaName": "Tonho",
+  "reaction": "rebaixamento",
+  "title": "Rebaixado",
+  "emotion": "desespero"
+ },
+ {
+  "id": "lurdes-rebaixamento",
+  "persona": "lurdes",
+  "personaName": "Lurdes",
+  "reaction": "rebaixamento",
+  "title": "Rebaixado",
+  "emotion": "desespero"
+ },
+ {
+  "id": "nando-trave",
+  "persona": "nando",
+  "personaName": "Nando",
+  "reaction": "trave",
+  "title": "Bola na trave",
+  "emotion": "susto"
+ },
+ {
+  "id": "cida-trave",
+  "persona": "cida",
+  "personaName": "Dona Cida",
+  "reaction": "trave",
+  "title": "Bola na trave",
+  "emotion": "susto"
+ },
+ {
+  "id": "lurdes-penaltis",
+  "persona": "lurdes",
+  "personaName": "Lurdes",
+  "reaction": "penaltis",
+  "title": "Disputa de pênaltis",
+  "emotion": "susto"
+ },
+ {
+  "id": "bia-penaltis",
+  "persona": "bia",
+  "personaName": "Bia",
+  "reaction": "penaltis",
+  "title": "Disputa de pênaltis",
+  "emotion": "susto"
+ },
+ {
+  "id": "seu-ze-zero-a-zero",
+  "persona": "seu-ze",
+  "personaName": "Seu Zé",
+  "reaction": "zero-a-zero",
+  "title": "Zero a zero",
+  "emotion": "tedio"
+ },
+ {
+  "id": "rafa-zero-a-zero",
+  "persona": "rafa",
+  "personaName": "Rafa",
+  "reaction": "zero-a-zero",
+  "title": "Zero a zero",
+  "emotion": "tedio"
+ }
+]
