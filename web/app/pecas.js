@@ -242,6 +242,7 @@ function Roda({ cartas, unicas = cartas.length }) {
 }
 
 function Depoimentos({ fotos }) {
+  if (!oferta.demo) return null; // ainda não há depoimentos reais
   return (
     <section className="so-grande pt-36">
       <h2 className="px-4 text-center text-[38px] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-[52px]"><Letras texto="E o que os clientes dizem." /></h2>

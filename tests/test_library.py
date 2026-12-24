@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 
 import pytest
@@ -21,6 +22,8 @@ def folder(tmp_path, monkeypatch):
 @pytest.fixture
 def calls(monkeypatch, tmp_path):
     """Worker falso que devolve um MP4 de verdade, para a capa e a prévia passarem pelo ffmpeg."""
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg indisponível")
     sample = tmp_path / "sample.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=704x1280:rate=24",
                     "-t", "1", "-pix_fmt", "yuv420p", str(sample)], check=True)

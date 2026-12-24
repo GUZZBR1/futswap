@@ -2,10 +2,14 @@
 
 import io
 import os
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from harness.contracts import Timings, WorkerRequest, WorkerResponse
+
+
+FAKE_VIDEO = Path(__file__).with_name("simulacao.mp4")
 
 
 def mode() -> str:
@@ -25,11 +29,11 @@ def generate(req: WorkerRequest) -> WorkerResponse:
 
 def _fake(req: WorkerRequest) -> WorkerResponse:
     if req.kind == "video":
-        # Marcador, não é um MP4 reproduzível: serve para exercitar o fluxo sem GPU.
-        return _fake_response(req, "video/mp4", b"SIMULACAO", width=480, height=832)
+        # MP4 curto de cor lisa: exercita o fluxo sem GPU e abre no navegador.
+        return _fake_response(req, "video/mp4", FAKE_VIDEO.read_bytes(), width=480, height=832)
     img = Image.new("RGB", (832, 1024), (60, 60, 60))
     draw = ImageDraw.Draw(img)
-    draw.text((416, 512), "TESTE", font=ImageFont.load_default(size=96), fill=(255, 255, 255), anchor="mm")
+    draw.text((416, 512), "SIMULAÇÃO", font=ImageFont.load_default(size=96), fill=(255, 255, 255), anchor="mm")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return _fake_response(req, "image/png", buf.getvalue())

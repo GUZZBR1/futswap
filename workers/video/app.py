@@ -141,7 +141,7 @@ class YoloXPerson:
     """Detector de pessoa YOLOX-s, com a interface que `pose2d.Yolo` usa.
 
     Decodificação e pré-processamento seguem demo/ONNXRuntime do YOLOX.
-    Formato da saída do ONNX não verificado: nenhum peso foi baixado para teste.
+    A decodificação é testada com tensor sintético em tests/test_video_detector.py.
     """
 
     SIZE = 640

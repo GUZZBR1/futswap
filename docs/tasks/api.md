@@ -1,6 +1,8 @@
 # Tarefa: API do MVP de foto
 
-Leia `harness/contracts.py`, `harness/run.py`, `workers/image/app.py` e a seção "Contrato público proposto" em `/home/gusta/projetos/worktrees/viral-frontend/docs/frontend/frontend-architecture.md` (só leitura; os tipos TypeScript de lá são o formato das respostas).
+> Registro histórico do pedido que criou a API. O estado atual está no `README.md` da raiz.
+
+Leia `harness/contracts.py`, `harness/run.py`, `workers/image/app.py` e a seção "Contrato público proposto" em `docs/frontend/frontend-architecture.md` do repositório do frontend (só leitura; os tipos TypeScript de lá são o formato das respostas).
 
 Arquivos: `api/`, `tests/test_api_*.py` e `pyproject.toml` (só para dependências, com `uv add`). Não altere mais nada. Não faça commit.
 

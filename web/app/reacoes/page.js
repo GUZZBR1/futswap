@@ -98,7 +98,7 @@ export default function Reacoes() {
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2">
-              <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>
+              {oferta.vendidos > 0 && <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>}
               <Online />
             </div>
             {pendente && <p className="aviso" role="status">Seu pagamento foi confirmado. As reações ainda estão sendo liberadas: recarregue a página em alguns minutos, sem pagar de novo.</p>}

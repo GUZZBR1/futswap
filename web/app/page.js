@@ -220,7 +220,7 @@ export default function Home() {
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2">
-              <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>
+              {oferta.vendidos > 0 && <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>}
               <Online />
             </div>
           </section>
