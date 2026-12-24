@@ -6,14 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { beneficiosReacoes, capaDe, oferta, reacoes, somaDe, reais } from "../../config";
 import { donaDe, useReacoes } from "../../galeria";
+import Escada, { useVendas } from "../../escada";
 import Compra from "../../compra";
 import Logo from "../../logo";
-
-const passe = oferta.reacoes.mensal;
-const abas = [
-  { id: "passe", nome: "Passe Reações", resumo: `${reais(passe)} por mês` },
-  { id: "avulso", nome: "Reação Avulsa", resumo: `${reais(oferta.reacoes.avulso)} cada vídeo` },
-];
 
 export default function PlanosReacoes() {
   const router = useRouter();
@@ -22,6 +17,12 @@ export default function PlanosReacoes() {
   const [vista, setVista] = useState(reacoes[0].id); // reação na prévia
   const [marcadas, setMarcadas] = useState([]);
   const [compra, setCompra] = useState(null);
+  const vendas = useVendas();
+  const passe = vendas?.preco; // lote atual do acesso vitalício
+  const abas = [
+    { id: "passe", nome: "Acesso Vitalício", resumo: passe ? `${reais(passe)} uma vez` : "pague uma vez" },
+    { id: "avulso", nome: "Reação Avulsa", resumo: `${reais(oferta.reacoes.avulso)} cada vídeo` },
+  ];
 
   const avulso = plano === "avulso";
   // o que já foi comprado não aparece para comprar de novo
@@ -29,6 +30,7 @@ export default function PlanosReacoes() {
   const itens = marcadas.filter((id) => aVenda.some((r) => r.id === id)).map((id) => `clipe:${id}`);
   const total = avulso ? somaDe(itens) : passe;
   const atual = reacoes.find((r) => r.id === vista);
+  const minhasTodas = prontos.length > 0 && !aVenda.length;
   const quantas = `${itens.length} ${itens.length === 1 ? "reação" : "reações"}`;
 
   // ?plano=avulso&clipe=tonho-gol abre com a reação marcada; ?session_id é a volta do Stripe
@@ -95,9 +97,10 @@ export default function PlanosReacoes() {
           {!avulso && (
             <>
               <div className="bloco">
-                <h1>Passe Reações mensal</h1>
-                <p className="preco"><b>{reais(passe)}</b> por mês</p>
-                <p className="ajuda">Todos os vídeos de torcedor para a sua página.</p>
+                <h1>Acesso vitalício às reações</h1>
+                {passe && <p className="preco"><b>{reais(passe)}</b> uma única vez</p>}
+                <p className="ajuda">Todos os vídeos de torcedor para a sua página, sem mensalidade.</p>
+                <Escada vendas={vendas} />
               </div>
               <div className="bloco incluso"><ul>{beneficiosReacoes.map((b) => <li key={b}>{b}</li>)}</ul></div>
             </>
@@ -116,9 +119,9 @@ export default function PlanosReacoes() {
                   </button>
                 ))}
               </div>
-              {total > passe && (
+              {passe && total > passe && (
                 <button type="button" className="subir cromo" onClick={() => setPlano("passe")}>
-                  Sai mais barato: o <b>Passe Reações</b> custa {reais(passe)} por mês e libera as {reacoes.length} reações.
+                  Sai mais barato: o <b>Acesso Vitalício</b> custa {reais(passe)} uma vez e libera as {reacoes.length} reações.
                 </button>
               )}
             </div>
@@ -127,12 +130,12 @@ export default function PlanosReacoes() {
 
           <div className="fecha-compra">
             <div>
-              <small>{avulso ? quantas : "Passe Reações"}</small>
-              <b>{reais(total)}{!avulso && <i>/mês</i>}</b>
+              <small>{avulso ? quantas : "Acesso Vitalício"}</small>
+              <b>{total ? reais(total) : avulso ? reais(0) : "…"}</b>
             </div>
-            <button type="button" className="btn-shine" disabled={!prontos.length || (avulso && !itens.length)} onClick={() => setCompra(avulso ? { itens } : {})}>{!avulso ? "Assinar agora" : itens.length ? `Pagar ${reais(total)}` : "Escolha uma ou mais"}</button>
+            <button type="button" className="btn-shine" disabled={!prontos.length || (avulso ? !itens.length : !passe || minhasTodas)} onClick={() => setCompra(avulso ? { itens } : {})}>{!avulso ? (minhasTodas ? "Você já tem tudo" : "Garantir meu acesso") : itens.length ? `Pagar ${reais(total)}` : "Escolha uma ou mais"}</button>
           </div>
-          <p className="garantias">{avulso ? "Pagamento único, sem mensalidade." : "Cobrança mensal. Cancele quando quiser."} Seu cartão não passa pelo nosso servidor.</p>
+          <p className="garantias">Pagamento único, sem mensalidade. Seu cartão não passa pelo nosso servidor.</p>
         </section>
       </main>
 

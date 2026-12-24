@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "pk_test_x");
   vi.stubGlobal("fetch", async (url, opcoes) => {
     if (url.endsWith("/v1/experiences")) return Response.json(experiencias);
+    if (url.endsWith("/v1/sales")) return Response.json({ live: 10, test: 0 });
     chamadas.push([url.replace("http://api/v1", ""), JSON.parse(opcoes.body)]);
     return url.endsWith("/wallets") ? Response.json({ walletToken: "t" }) : new Response(null, { status: 204 });
   });
@@ -92,16 +93,21 @@ describe("checkout", () => {
 
   test("sem a chave de concessão não cobra", async () => {
     vi.stubEnv("VIRAL_GRANT_KEY", "");
-    expect((await checkout({ itens: ["gol:santos:foto"] })).status).toBe(503);
+    expect((await checkout({ itens: ["gol:santos:video"] })).status).toBe(503);
     expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  test("foto não se vende mais", async () => {
+    expect((await checkout({ itens: ["gol:santos:foto"] })).status).toBe(400);
   });
 
   test("com dinheiro real só vende o que a API gera", async () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "rk_live_x");
-    expect((await checkout({ itens: ["gol:santos:foto"] })).status).toBe(200);
-    expect((await checkout({ itens: ["casa:santos:foto"] })).status).toBe(422);
+    experiencias = [{ slug: "reacao-irritada", availability: "available" }];
+    expect((await checkout({ itens: ["reacao:santos:video"] })).status).toBe(200);
+    expect((await checkout({ itens: ["gol:santos:video"] })).status).toBe(422);
     experiencias = [];
-    expect((await checkout({ itens: ["gol:santos:foto"] })).status).toBe(422);
+    expect((await checkout({ itens: ["reacao:santos:video"] })).status).toBe(422);
   });
 
   test("em teste a vitrine inteira continua comprável", async () => {
@@ -109,8 +115,35 @@ describe("checkout", () => {
   });
 
   test("o preço sai do servidor, em centavos inteiros", async () => {
-    await checkout({ itens: ["gol:santos:foto"], preco: 1 });
-    expect(stripe.checkout.sessions.create.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(1290);
+    await checkout({ itens: ["gol:santos:video"], preco: 1 });
+    expect(stripe.checkout.sessions.create.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(3490);
+  });
+
+  test("acesso vitalício é pagamento único no lote das vendas reais", async () => {
+    const cobrado = async () => {
+      const resposta = await (await checkout({ linha: "reacoes", preco: 1 })).json();
+      const pedido = stripe.checkout.sessions.create.mock.calls.at(-1)[0];
+      expect(pedido.mode).toBe("payment");
+      expect(pedido.subscription_data).toBeUndefined();
+      return [resposta.preco, pedido.line_items[0].price_data.unit_amount];
+    };
+    expect(await cobrado()).toEqual([39.9, 3990]);
+    vi.stubEnv("STRIPE_SECRET_KEY", "rk_live_x"); // 10 vendas reais: o primeiro lote acabou
+    vi.resetModules(); // a chave é lida quando o módulo carrega
+    expect(await cobrado()).toEqual([59.9, 5990]);
+  });
+
+  test("sem a contagem de vendas não cobra o vitalício", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await checkout({ linha: "reacoes" })).status).toBe(502);
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  test("os lotes viram na venda certa", async () => {
+    const { loteAtual } = await import("../app/config.js");
+    expect([0, 9, 10, 29, 30, 110].map((n) => loteAtual(n).preco)).toEqual([39.9, 39.9, 59.9, 59.9, 79.9, 129.9]);
+    expect(loteAtual(9).restam).toBe(1);
   });
 
   test("sessão antiga não devolve o token", async () => {

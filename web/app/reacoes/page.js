@@ -6,7 +6,8 @@ import { capaDe, miniatura, oferta, reacoes, reais } from "../config";
 import { gerenciaAssinatura } from "../api-cliente";
 import { CopiaLink } from "../acesso";
 import Galeria, { comprarReacao, donaDe, useReacoes } from "../galeria";
-import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "../pecas";
+import Escada, { useVendas } from "../escada";
+import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "../pecas";
 
 const PLANOS = "/reacoes/planos";
 const situacoes = ["Gol aos 49 do segundo tempo?", "O VAR anulou de novo?", "O rival foi rebaixado?", "Bola na trave na final?"];
@@ -14,7 +15,7 @@ const destaques = ["bia-var", "nando-trave", "cida-campeao"];
 const previa = (id) => `/v1/library/${id}/preview`;
 // o torcedor com a camisa de cada time, intercalado com as reações no carrossel
 const torcedor = [["flamengo", "arquibancada"], ["corinthians", "camisa"], ["palmeiras", "comemoracao"], ["saopaulo", "camisa"], ["santos", "arquibancada"], ["flamengo", "camisa"], ["palmeiras", "camisa"], ["santos", "camisa"]]
-  .map(([time, cena]) => ({ href: `/planos?plano=avulso&cena=${cena}&time=${time}&formato=foto`, img: miniatura(`/cenas/${time}/${cena}.jpg`) }));
+  .map(([time, cena]) => ({ href: `/planos?plano=avulso&cena=${cena}&time=${time}&formato=video`, img: miniatura(`/cenas/${time}/${cena}.jpg`) }));
 // uma foto do torcedor a cada duas reações; enquanto a biblioteca carrega, só as fotos
 const intercala = (reacoesProntas) => reacoesProntas.length
   ? torcedor.flatMap((foto, i) => [foto, ...reacoesProntas.slice(i * 2, i * 2 + 2)])
@@ -55,6 +56,8 @@ export default function Reacoes() {
   const minhas = prontos.filter((r) => donaDe(carteiras, r.id)).length;
   const liberado = minhas > 0;
   const passou = usePassou(PLANOS, liberado);
+  const vendas = useVendas();
+  const chamada = vendas ? `Liberar tudo por ${reais(vendas.preco)}` : "Liberar as reações";
   const temVideo = prontos.length > 0; // sem a API não há vídeo nem capa para mostrar
   useRolagemSuave();
 
@@ -78,8 +81,10 @@ export default function Reacoes() {
             <Manchete linhas={["Crie os vídeos de futebol", "que você jamais conseguiria gravar."]} />
             <div className="mx-auto mt-6 max-w-2xl text-[18px] leading-relaxed text-ink-2">
               <Frases lista={situacoes} />
-              <p className="mt-2">Vídeos de torcedores fictícios, gerados por IA, para a sua página de futebol. Assine e use todos ou pague só o que quiser.</p>
+              <p className="mt-2">Vídeos de torcedores fictícios, gerados por IA, para a sua página de futebol. Pague uma vez e use todos, ou leve só o que quiser.</p>
             </div>
+
+            <Escada vendas={vendas} href={PLANOS} />
 
             <div className="rostos mt-5">
               {temVideo && personagens.map((p) => <a key={p.id} href={comprarReacao(p.id)} title={p.personaName}><img className="rosto" src={capaDe(p.id)} alt={p.personaName} width="44" height="44" /></a>)}
@@ -90,7 +95,7 @@ export default function Reacoes() {
             <div className="mt-9 flex justify-center">
               <div className="flex w-full max-w-[360px] flex-col gap-3 sm:inline-flex sm:w-auto sm:max-w-none">
                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                  <Botao href={PLANOS}>Liberar as reações</Botao>
+                  <Botao href={PLANOS}>{chamada}</Botao>
                   <Secundario href="#galeria">Ver todos os vídeos</Secundario>
                 </div>
                 <a className="link-avulso" href={`${PLANOS}?plano=avulso`}>Ou compre só uma reação, por {reais(oferta.reacoes.avulso)}</a>
@@ -98,7 +103,6 @@ export default function Reacoes() {
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2">
-              {oferta.vendidos > 0 && <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>}
               <Online />
             </div>
             {pendente && <p className="aviso" role="status">Seu pagamento foi confirmado. As reações ainda estão sendo liberadas: recarregue a página em alguns minutos, sem pagar de novo.</p>}
@@ -155,13 +159,13 @@ export default function Reacoes() {
         </>)}
 
         <section id="preco" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-36 sm:px-6">
-          <Titulo a="Escolha sua jogada." b="Todo mês ou reação a reação." />
+          <Titulo a="Escolha sua jogada." b="Tudo de uma vez ou reação a reação." />
           <div className="escolha" data-compra="">
             <a className="escolha-cartao destaque-passe" href={PLANOS}>
-              <small>Passe Reações</small>
-              <b>{reais(oferta.reacoes.mensal)}<i> por mês</i></b>
-              <p>As {reacoes.length} reações liberadas para baixar. Cancele quando quiser.</p>
-              <span className="btn-shine">Ver o Passe Reações</span>
+              <small>Acesso Vitalício</small>
+              <b>{vendas ? reais(vendas.preco) : "…"}<i> uma vez</i></b>
+              <p>As {reacoes.length} reações e as que entrarem depois. Sem mensalidade.</p>
+              <span className="btn-shine">Garantir meu acesso</span>
             </a>
             <a className="escolha-cartao" href={`${PLANOS}?plano=avulso`}>
               <small>Reação Avulsa</small>
@@ -174,14 +178,14 @@ export default function Reacoes() {
 
         <section className="so-grande px-4 pt-36 pb-10 text-center sm:px-6">
           <Titulo a="Seu próximo viral" b="já tem cara." className="mx-auto max-w-2xl text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[60px]" />
-          <div className="mt-9 flex justify-center"><Botao href={PLANOS}>Liberar as reações</Botao></div>
+          <div className="mt-9 flex justify-center"><Botao href={PLANOS}>{chamada}</Botao></div>
         </section>
         </>)}
 
-        <Rodape frase="Vídeos de torcedor prontos para a sua página." links={[...(liberado ? [] : [["#galeria", "Todos os vídeos"]]), ["/", "Você no jogo"], [PLANOS, "Passe Reações"], [`${PLANOS}?plano=avulso`, "Reação Avulsa"]]} />
+        <Rodape frase="Vídeos de torcedor prontos para a sua página." links={[...(liberado ? [] : [["#galeria", "Todos os vídeos"]]), ["/", "Você no jogo"], [PLANOS, "Acesso Vitalício"], [`${PLANOS}?plano=avulso`, "Reação Avulsa"]]} />
       </main>
 
-      {lido && !liberado && passou && <aside className="barra-mobile" aria-label="Comprar"><Botao href={PLANOS} className="h-12 w-full text-[15px]">Liberar as reações</Botao></aside>}
+      {lido && !liberado && passou && <aside className="barra-mobile" aria-label="Comprar"><Botao href={PLANOS} className="h-12 w-full text-[15px]">{chamada}</Botao></aside>}
     </MotionConfig>
   );
 }

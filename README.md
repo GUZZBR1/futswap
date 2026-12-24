@@ -47,6 +47,7 @@ senha. Um login de verdade ainda não existe.
 
 ## Antes de cobrar de verdade
 
+- Foto não é mais vendida. Das cenas em vídeo, só "Reação irritada" tem template; o que se entrega hoje é a biblioteca.
 - O time escolhido não chega à geração, e várias cenas não têm template. Com chave `live` o checkout recusa cena
   avulsa sem template, mas o Passe Livre continua prometendo o time.
 - Sem moderação da foto enviada, sem página de privacidade e sem canal de atendimento (`contato` em

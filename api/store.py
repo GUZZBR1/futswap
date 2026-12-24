@@ -295,6 +295,17 @@ class Store:
                 (purchase_id,),
             )
 
+    def sales(self) -> dict[str, int]:
+        """Acessos vitalícios vendidos: pagamento único que libera a biblioteca toda. Reembolsado sai da conta."""
+        with self.tx() as db:
+            return {
+                mode: db.execute(
+                    "SELECT COUNT(*) FROM wallets WHERE clips IS NULL AND credits = 0 AND purchase_id GLOB ?",
+                    (f"cs_{mode}_*",),
+                ).fetchone()[0]
+                for mode in ("live", "test")
+            }
+
     def get_wallet(self, wallet_id: str) -> dict[str, Any] | None:
         with self.tx() as db:
             row = db.execute("SELECT * FROM wallets WHERE id = ?", (wallet_id,)).fetchone()

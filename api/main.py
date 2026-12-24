@@ -195,6 +195,11 @@ def get_experience(slug: str) -> Experience:
 
 # Biblioteca de reações prontas
 
+@router.get("/sales")
+def sales(request: Request) -> dict[str, int]:
+    return request.app.state.store.sales()
+
+
 @router.get("/library")
 def list_library() -> list[dict[str, Any]]:
     return [{**clip, "ready": library.published_file(clip["id"], "video") is not None} for clip in library.catalog()]

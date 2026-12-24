@@ -1,17 +1,16 @@
-import { oferta, reais } from "../config";
+import { lotes, oferta, reais } from "../config";
 import { SITE } from "../seo";
 
 export function GET() {
   return new Response(`# FutSwap
 
-> Site em português que cria fotos e vídeos verticais de futebol com IA a partir da foto do cliente, e vende vídeos prontos de reação de torcedores fictícios.
+> Site em português que cria vídeos verticais de futebol com IA a partir da foto do cliente, e vende vídeos prontos de reação de torcedores fictícios.
 
 ## Preços (em reais)
-- Foto avulsa: ${reais(oferta.avulso.foto)}
 - Vídeo avulso: ${reais(oferta.avulso.video)}
-- Passe Livre: ${reais(oferta.mensal)} por mês, ${oferta.creditos} fotos ou vídeos
+- Passe Livre: ${reais(oferta.mensal)} por mês, ${oferta.creditos} vídeos
 - Reação avulsa: ${reais(oferta.reacoes.avulso)}
-- Passe Reações: ${reais(oferta.reacoes.mensal)} por mês
+- Acesso vitalício a todas as reações: pago uma vez, de ${reais(lotes[0][1])} a ${reais(lotes.at(-1)[1])} conforme o lote de vendas
 
 ## Páginas
 - [Início](${SITE}/)

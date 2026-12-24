@@ -33,10 +33,12 @@ function Confirmacao({ pago, linha }) {
 }
 
 // linha: "reacoes" na página de reações; sessao: id vindo do retorno do Stripe (meios de pagamento que redirecionam)
-export default function Compra({ preco: vitalicio, itens, time, linha, sessao, onFechar, onLiberado }) {
-  const preco = itens ? somaDe(itens) : vitalicio;
+export default function Compra({ preco: informado, itens, time, linha, sessao, onFechar, onLiberado }) {
+  const unico = itens || linha === "reacoes"; // só o Passe Livre é mensal
   const [passo, setPasso] = useState(sessao ? "confirmando" : "pagar");
   const [dados, setDados] = useState(null);
+  // o lote pode ter virado entre abrir a página e o pagamento: vale o preço que o servidor cobrou
+  const preco = itens ? somaDe(itens) : dados?.preco ?? informado;
   const [erro, setErro] = useState("");
   const [saida, setSaida] = useState("pagar"); // o que o botão do erro faz: pagar, conferir ou voltar
 
@@ -103,7 +105,7 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
   });
 
   const linhas = itens ? itens.map((i) => [i, ...nomeDe(i)])
-    : linha === "reacoes" ? [["clipe:tonho-gol", "Passe Reações, assinatura mensal", "Todas as reações"]]
+    : linha === "reacoes" ? [["clipe:tonho-gol", "Acesso vitalício", "Todas as reações"]]
     : [[`estadio:${time}`, "Passe Livre, assinatura mensal", clubes.find(([x]) => x === time)?.[1]]];
 
   return (
@@ -122,7 +124,7 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
                     {itens && <b>{reais(precoDe(i))}</b>}
                   </div>
                 ))}
-                <p><span>{itens ? "Total, uma vez" : "Cobrado todo mês"}</span><b>{reais(preco)}{!itens && <i>/mês</i>}</b></p>
+                <p><span>{unico ? "Total, uma vez" : "Cobrado todo mês"}</span><b>{reais(preco)}{!unico && <i>/mês</i>}</b></p>
                 <small>Depois de gerar ou baixar, não há reembolso. <a href="/reembolso" target="_blank" style={{ textDecoration: "underline" }}>Ver a política</a></small>
               </div>
             )}

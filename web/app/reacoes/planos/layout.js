@@ -1,9 +1,9 @@
-import { oferta, reais } from "../../config";
+import { lotes, oferta, reais } from "../../config";
 import { DadosEstruturados, SITE, oferece } from "../../seo";
 
 export const metadata = {
   title: "Preços dos vídeos de reação de torcedor | FutSwap",
-  description: `Reação avulsa por ${reais(oferta.reacoes.avulso)} ou todas as reações por ${reais(oferta.reacoes.mensal)} por mês.`,
+  description: `Reação avulsa por ${reais(oferta.reacoes.avulso)} ou acesso vitalício a todas, a partir de ${reais(lotes[0][1])}.`,
   alternates: { canonical: "/reacoes/planos" },
 };
 
@@ -13,7 +13,7 @@ const produto = {
   description: metadata.description,
   image: `${SITE}/opengraph-image`,
   brand: { "@type": "Brand", name: "FutSwap" },
-  offers: [oferece("Reação avulsa", oferta.reacoes.avulso, "/reacoes/planos?plano=avulso"), oferece("Passe Reações mensal", oferta.reacoes.mensal, "/reacoes/planos")],
+  offers: [oferece("Reação avulsa", oferta.reacoes.avulso, "/reacoes/planos?plano=avulso")],
 };
 
 export default function Layout({ children }) {

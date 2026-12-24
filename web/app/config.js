@@ -13,17 +13,24 @@ export const experiencias = {
 
 // Edite aqui.
 export const oferta = {
-  // true = a página mostra números de exemplo, com o aviso "números de exemplo".
-  // Antes de publicar, coloque false e preencha "vendidos" com o número real.
+  // true = a página mostra visitantes e depoimentos de exemplo, com aviso.
   demo: !vendendo,
-  vendidos: vendendo ? 0 : 117, // com a venda no ar, preencha com o número real
   online: 4, // usado só no demo; fora dele a página conta os visitantes de verdade
-  creditos: 5, // por mês no Passe Livre; 1 crédito = 1 foto ou 1 vídeo. No avulso, cada item vale 1 crédito
+  creditos: 3, // vídeos por mês no Passe Livre. No avulso, cada vídeo vale 1 crédito
   // Preços calculados em docs/precos.md: mudou um valor aqui, o checkout e a página mudam juntos.
-  mensal: 39.9, // Passe Livre, por mês
-  avulso: { foto: 12.9, video: 29.9 }, // uma cena no plano individual
-  reacoes: { mensal: 19.9, avulso: 9.9 }, // página /reacoes
+  mensal: 49.9, // Passe Livre, por mês
+  avulso: { video: 34.9 }, // um vídeo no plano individual
+  reacoes: { avulso: 14.9 }, // uma reação; a biblioteca toda é o acesso vitalício, abaixo
 };
+
+// Acesso vitalício à biblioteca: o preço sobe quando as vagas do lote acabam. [vagas, preço]; o último não tem limite.
+// A contagem é de vendas confirmadas, lida de /v1/sales, e o checkout cobra o lote do momento.
+export const lotes = [[10, 39.9], [20, 59.9], [30, 79.9], [50, 99.9], [Infinity, 129.9]];
+export function loteAtual(vendidos) {
+  let antes = 0;
+  const i = lotes.findIndex(([vagas]) => vendidos < (antes += vagas));
+  return { i, preco: lotes[i][1], restam: antes - vendidos, proximo: lotes[i + 1]?.[1] };
+}
 
 // e-mail ou WhatsApp do atendimento, mostrado na política de reembolso. Preencher antes de vender.
 export const contato = "";
@@ -48,7 +55,7 @@ export const catalogo = [
   { id: "reacao", nome: "Reação irritada" },
   { id: "parabens", nome: "Parabéns de craque" },
 ];
-export const formatos = [["foto", "Foto"], ["video", "Vídeo"]];
+export const formatos = [["video", "Vídeo"]];
 export const reacoes = templates;
 // cada item comprado é "cena:time:formato" ou, na página de reações, "clipe:id"
 export const ehClipe = (item) => String(item).startsWith("clipe:");
@@ -70,5 +77,5 @@ export const nomeDe = (item) => {
   return [catalogo.find((x) => x.id === c).nome, `${formatos.find(([x]) => x === f)[1]} · ${clubes.find(([x]) => x === v)[1]}`];
 };
 
-export const beneficiosReacoes = [`As ${templates.length} reações liberadas para baixar`, "Baixe quantas vezes quiser", "Vídeos em 9:16, prontos para postar", "Celular e computador"];
-export const beneficios = [`${oferta.creditos} fotos ou vídeos por mês, você escolhe`, "Prévia antes de animar", "Reações prontas da biblioteca", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];
+export const beneficiosReacoes = [`As ${templates.length} reações liberadas para baixar`, "As reações que entrarem depois também", "Baixe quantas vezes quiser", "Vídeos em 9:16, prontos para postar", "Celular e computador"];
+export const beneficios = [`${oferta.creditos} vídeos por mês, você escolhe`, "Prévia antes de animar", "Reações prontas da biblioteca", "Vídeos em 9:16 sem marca d'água", "Celular e computador"];

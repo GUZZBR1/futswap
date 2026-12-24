@@ -5,11 +5,13 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { capaDe, catalogo, cenas, clubes, miniatura, oferta, reais } from "./config";
 import Compositor from "./compositor";
 import Perguntas from "./perguntas";
-import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
+import Escada, { useVendas } from "./escada";
+import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
 
 const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
 const CRIAR = "/planos?plano=avulso";
-const chamada = `Criar minha cena · a partir de ${reais(oferta.avulso.foto)}`;
+const chamada = `Criar meu vídeo · ${reais(oferta.avulso.video)}`;
+const VITALICIO = "/reacoes/planos";
 const src = (id) => `/cenas/${id}.jpg`;
 
 // acesso guardado só neste navegador: é protótipo, não é controle de acesso
@@ -25,7 +27,7 @@ function guardaAcesso(v) {
 // alterna cena e time (7 e 5 não têm divisor comum, então a dupla não se repete); o Grêmio entra quando as imagens dele ficarem prontas
 const mostruario = Array.from({ length: 20 }, (_, i) => `${clubes[i % 5][0]}/${catalogo[i % 7].id}`);
 // leva ao pagamento com a cena e o time já marcados
-const comprarCena = (cena, time = "flamengo", formato = "foto") => `/planos?plano=avulso&cena=${cena}&time=${time}&formato=${formato}`;
+const comprarCena = (cena, time = "flamengo", formato = "video") => `/planos?plano=avulso&cena=${cena}&time=${time}&formato=${formato}`;
 const vitrine = mostruario.map((id) => ({ href: comprarCena(...id.split("/").reverse()), img: miniatura(src(id)) }));
 
 const frases = {
@@ -185,6 +187,8 @@ export default function Home() {
   const liberado = useSyncExternalStore(assina, () => localStorage.getItem(CHAVE) === "1", () => false);
   useRolagemSuave();
   const passou = usePassou(CRIAR, liberado);
+  const vendas = useVendas();
+  const vitalicio = vendas ? `Todas as reações por ${reais(vendas.preco)}` : "Ver o acesso vitalício";
 
   return (
     <MotionConfig reducedMotion="user">
@@ -198,8 +202,10 @@ export default function Home() {
             <Manchete linhas={["Crie os vídeos de futebol", "que você jamais conseguiria gravar."]} />
             <div className="mx-auto mt-6 max-w-2xl text-[18px] leading-relaxed text-ink-2">
               <Frases lista={perguntas} />
-              <p className="mt-2">Envie uma foto e a IA coloca você dentro do jogo. Assine o seu time ou pague só a cena que quiser.</p>
+              <p className="mt-2">Envie uma foto e a IA faz um vídeo com você dentro do jogo. Ou leve as reações prontas para postar hoje.</p>
             </div>
+
+            <Escada vendas={vendas} href={VITALICIO} />
 
             <div className="mt-5 flex justify-center">
               <div className="group inline-flex flex-wrap items-center justify-center gap-3 text-[13.5px] leading-snug text-ink-3">
@@ -211,16 +217,15 @@ export default function Home() {
             <div className="mt-9 flex justify-center">
               <div className="flex w-full max-w-[360px] flex-col gap-3 sm:inline-flex sm:w-auto sm:max-w-none">
                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                  <Botao href={CRIAR}>{chamada}</Botao>
-                  <Secundario href="#viral">Ver a transformação</Secundario>
+                  <Botao href={VITALICIO}>{vitalicio}</Botao>
+                  <Secundario href={CRIAR}>{chamada}</Secundario>
                 </div>
                 <Secundario href="#cenas" className="w-full so-grande">Ver exemplos →</Secundario>
-                <a className="link-avulso" href="/planos">Ou assine: {oferta.creditos} fotos ou vídeos por {reais(oferta.mensal)}/mês</a>
+                <a className="link-avulso" href="/planos">Ou assine: {oferta.creditos} vídeos com você por {reais(oferta.mensal)}/mês</a>
               </div>
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2">
-              {oferta.vendidos > 0 && <div className="num text-[14px] text-ink-2"><span className="font-semibold text-ink"><Numero valor={oferta.vendidos} /></span> vendidos até agora</div>}
               <Online />
             </div>
           </section>
@@ -281,12 +286,12 @@ export default function Home() {
             <a className="escolha-cartao destaque-passe" href="/planos">
               <small>Passe Livre</small>
               <b>{reais(oferta.mensal)}<i> por mês</i></b>
-              <p>Assinatura: {oferta.creditos} fotos ou vídeos por mês com o seu time. Cancele quando quiser.</p>
+              <p>Assinatura: {oferta.creditos} vídeos por mês com o seu time. Cancele quando quiser.</p>
               <span className="btn-shine">Ver o Passe Livre</span>
             </a>
             <a className="escolha-cartao" href="/planos?plano=avulso">
               <small>Lance Avulso</small>
-              <b>{reais(oferta.avulso.foto)}<i> a foto</i></b>
+              <b>{reais(oferta.avulso.video)}<i> o vídeo</i></b>
               <p>Pague só uma cena, sem mensalidade. Escolha o time e a cena.</p>
               <span className="btn-shine-light">Escolher cenas</span>
             </a>
