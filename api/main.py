@@ -42,7 +42,7 @@ from api.schemas import (
     ResultOut,
 )
 from api.store import Store, later, now
-from harness.contracts import Asset, WorkerRequest
+from harness.contracts import Asset
 from harness.run import build_report, load_prices
 
 logger = logging.getLogger(__name__)
@@ -100,17 +100,13 @@ class Worker(threading.Thread):
         order_id = job["id"]
         started = time.perf_counter()
         try:
-            req = WorkerRequest(
-                job_id=order_id,
-                kind="image",
-                prompt=catalog.build_prompt(job["experience_slug"], job["inputs_text"]),
-                assets=[Asset(
-                    role="person",
-                    mime=job["photo_mime"],
-                    data=Path(job["photo_path"]).read_bytes(),
-                    provenance_id=order_id,
-                )],
+            person = Asset(
+                role="person",
+                mime=job["photo_mime"],
+                data=Path(job["photo_path"]).read_bytes(),
+                provenance_id=order_id,
             )
+            req = catalog.build_request(order_id, job["experience_slug"], job["inputs_text"], person)
             resp = engine.generate(req)
         except Exception as exc:
             logger.exception("geração falhou no pedido %s", order_id)
@@ -121,7 +117,14 @@ class Worker(threading.Thread):
         if resp.status != "ok" or resp.data is None or resp.mime is None:
             self.store.finish_failed(order_id, report=report)
             return
-        width, height = Image.open(io.BytesIO(resp.data)).size
+        if req.kind == "image":
+            width, height = Image.open(io.BytesIO(resp.data)).size
+        elif resp.width and resp.height:
+            width, height = resp.width, resp.height
+        else:
+            logger.error("worker de vídeo não informou as dimensões no pedido %s", order_id)
+            self.store.finish_failed(order_id, report=report)
+            return
         self.store.finish_ready(
             order_id, data=resp.data, mime=resp.mime, width=width, height=height, report=report,
         )
@@ -171,9 +174,10 @@ def get_experience(slug: str) -> Experience:
 def create_intents(body: IntentIn) -> list[IntentSuggestion]:
     words = set(re.findall(r"[a-z0-9]+", moderation.normalize(body.text)))
     suggestions = []
-    for slug, keywords in catalog.KEYWORDS.items():
-        if words & keywords:
-            has_text = any(i.kind == "text" for i in catalog.EXPERIENCES[slug].inputs)
+    for slug, template in catalog.TEMPLATES.items():
+        experience = template.experience
+        if experience.availability == "available" and words & template.keywords:
+            has_text = any(i.kind == "text" for i in experience.inputs)
             suggestions.append(IntentSuggestion(
                 experience_slug=slug, prefilled={"text": body.text} if has_text else {},
             ))
@@ -240,7 +244,7 @@ def _order_out(row: dict[str, Any]) -> OrderOut:
         result = ResultOut(
             media=Media(
                 url=url, mime=row["result_mime"], width=row["result_width"], height=row["result_height"],
-                alt="Imagem gerada por IA",
+                alt="Vídeo gerado por IA" if row["result_mime"].startswith("video/") else "Imagem gerada por IA",
             ),
             download_url=url,
             available_until=row["expires_at"],
@@ -289,6 +293,8 @@ def create_order(
     experience = catalog.EXPERIENCES.get(body.experience_slug)
     if experience is None:
         raise HTTPException(404, "Experiência não encontrada.")
+    if experience.availability != "available":
+        raise HTTPException(422, "Experiência ainda não disponível.")
     if body.accepted_terms_version != TERMS_VERSION:
         raise HTTPException(422, "Versão do termo desatualizada; recarregue a página.")
     if set(body.inputs) - {"text"}:

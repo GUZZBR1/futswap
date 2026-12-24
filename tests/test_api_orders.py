@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from api import engine
+from api import catalog, engine
 from api.main import Settings, create_app
 from api.store import Store
 
@@ -70,7 +70,10 @@ def wait_status(client, order_id, token, statuses, timeout=10):
 
 def test_full_flow_to_ready_and_result_download(client):
     catalog = client.get("/v1/experiences").json()
-    assert [e["slug"] for e in catalog] == ["gol-no-estadio", "selfie-na-arquibancada", "chute-no-gramado"]
+    assert [e["slug"] for e in catalog] == [
+        "gol-no-estadio", "selfie-na-arquibancada", "chute-no-gramado", "comemoracao-em-video",
+        "reacao-irritada",
+    ]
     assert "price" not in catalog[0] and "preview" not in catalog[0]
 
     up = send_upload(client)
@@ -92,6 +95,34 @@ def test_full_flow_to_ready_and_result_download(client):
     assert res.headers["cache-control"] == "no-store"
     with Image.open(io.BytesIO(res.content)) as img:
         assert img.size == (832, 1024)
+
+
+def test_coming_soon_video_is_listed_but_cannot_be_ordered(client):
+    video = client.get("/v1/experiences/comemoracao-em-video").json()
+    assert video["type"] == "video" and video["availability"] == "coming_soon"
+    up = send_upload(client)
+    r = create_order(client, up, KEY.format("breve"), slug="comemoracao-em-video")
+    assert r.status_code == 422
+    assert client.post("/v1/intents", json={"text": "quero um video"}).json() == []
+
+
+def test_video_order_reaches_ready_and_serves_mp4(client, monkeypatch, tmp_path):
+    slug = "comemoracao-em-video"
+    (tmp_path / slug).mkdir()
+    (tmp_path / slug / "driving.mp4").write_bytes(b"video")
+    monkeypatch.setattr(catalog, "ASSETS_DIR", tmp_path)
+    monkeypatch.setattr(catalog.TEMPLATES[slug].experience, "availability", "available")
+    up = send_upload(client)
+    body = create_order(client, up, KEY.format("video"), slug=slug).json()
+    order_id, token = body["order"]["id"], body["accessToken"]
+
+    done = wait_status(client, order_id, token, {"ready", "failed"})
+
+    assert done["status"] == "ready"
+    media = done["result"]["media"]
+    assert (media["mime"], media["width"], media["height"]) == ("video/mp4", 480, 832)
+    res = client.get(f"/v1/orders/{order_id}/result", headers=bearer(token))
+    assert res.headers["content-type"] == "video/mp4"
 
 
 def test_response_has_no_internal_fields(client):

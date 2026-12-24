@@ -28,7 +28,7 @@ LORA_REPO = "lightx2v/Wan2.2-Distill-Loras"
 LORA_REVISION = "57adea585d1d21085e2dfc91ce3c7b646cdd9345"  # Apache-2.0
 LORA_FILE = "wan2.2_i2v_A14b_high_noise_lora_rank64_lightx2v_4step_1022.safetensors"
 WAN_COMMIT = "1ea34ff48f87168174e12956e200b1d908b1c5ff"  # Wan2.2, Apache-2.0
-SAM2_COMMIT = "0e78a118995e66bb27d78518c4bd9a3e95b4e266"  # sam2, Apache-2.0
+SAM2_COMMIT = "2b90b9f5ceec907a1c18123530e92e794ad901a4"  # sam2, Apache-2.0
 # Detector de pessoa: YOLOX-s (Apache-2.0). Substitui det/yolov10m.onnx (AGPL-3.0).
 YOLOX_URL = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx"
 
@@ -62,6 +62,8 @@ image = (
         "onnxruntime-gpu", "opencv-python-headless", "decord", "loguru", "pandas",
         "matplotlib", "pillow", "numpy", "moviepy", "pydantic>=2.7",
     )
+    # A extensão CUDA do sam2 é opcional e não compila sem CUDA_HOME, que o build não tem.
+    .env({"SAM2_BUILD_CUDA": "0"})
     .pip_install(f"git+https://github.com/facebookresearch/sam2.git@{SAM2_COMMIT}")
     .run_commands(
         f"git clone https://github.com/Wan-Video/Wan2.2 {WAN_DIR}"
@@ -199,11 +201,46 @@ def _ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
 
 
+def _encode_mp4(frames, out: Path) -> None:
+    """Codifica os quadros em H.264 (CRF 18) por pipe para o ffmpeg.
+
+    export_to_video grava com bitrate baixo por padrão: 357 kbps em 512x768 no teste de GPU.
+    """
+    from PIL import Image
+
+    def rgb8(frame) -> bytes:
+        if isinstance(frame, Image.Image):
+            return frame.convert("RGB").tobytes()
+        import numpy as np
+
+        arr = np.asarray(frame)
+        if arr.dtype != np.uint8:  # o pipeline devolve float em [0, 1]
+            arr = (np.clip(arr, 0.0, 1.0) * 255.0).round().astype(np.uint8)
+        return arr.tobytes()
+
+    first = frames[0]
+    if isinstance(first, Image.Image):
+        width, height = first.size
+    else:
+        height, width = first.shape[:2]
+    cmd = [
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-r", str(FPS), "-i", "-",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", str(out),
+    ]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
+        for frame in frames:
+            proc.stdin.write(rgb8(frame))
+    if proc.returncode:
+        raise RuntimeError(f"ffmpeg falhou ao codificar {out.name} (código {proc.returncode})")
+
+
 @app.cls(
     image=image,
     gpu=GPU,
     volumes={WEIGHTS: weights},
-    timeout=900,
+    timeout=1800,  # 720p com 20 passos: carga, pré-processo e inferência podem passar de 900 s
     scaledown_window=10,
     max_containers=1,
     retries=0,
@@ -248,9 +285,9 @@ class Worker:
             replace_flag=replace,
         )
 
-    def _infer(self, p: dict[str, Any], seed: int, prompt: str, out_dir: Path) -> Path:
+    def _infer(self, p: dict[str, Any], seed: int, prompt: str, out_dir: Path) -> tuple[Path, int, int]:
         import torch
-        from diffusers.utils import export_to_video, load_image, load_video
+        from diffusers.utils import load_image, load_video
         from PIL import ImageOps
 
         replace = p["mode"] == "replace"
@@ -287,8 +324,8 @@ class Worker:
             **extra,
         ).frames[0]
         silent = out_dir / "generated.mp4"
-        export_to_video(frames, str(silent), fps=FPS)
-        return silent
+        _encode_mp4(frames, silent)
+        return silent, width, height
 
     @modal.method()
     def generate(self, request: dict) -> dict:
@@ -315,7 +352,8 @@ class Worker:
             raw.write_bytes(p["driving"].data)
             clip = work / "clip.mp4"  # até SEGMENT_FRAMES quadros, com áudio do original quando houver
             _ffmpeg("-i", str(raw), "-map", "0:v:0", "-map", "0:a:0?",
-                    "-r", str(FPS), "-frames:v", str(SEGMENT_FRAMES), "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip))
+                    "-r", str(FPS), "-frames:v", str(SEGMENT_FRAMES), "-shortest", "-c:v", "libx264", "-preset", "medium",
+                    "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip))
             out_dir = work / "pre"
             out_dir.mkdir()
 
@@ -326,7 +364,7 @@ class Worker:
             prompt = req.prompt or DEFAULT_PROMPT
             torch.cuda.reset_peak_memory_stats()
             start = time.perf_counter()
-            silent = self._infer(p, req.seed, prompt, out_dir)
+            silent, width, height = self._infer(p, req.seed, prompt, out_dir)
             t.inference_s = time.perf_counter() - start
             peak = torch.cuda.max_memory_allocated() / 1024**3
 
@@ -340,6 +378,7 @@ class Worker:
             return WorkerResponse(
                 job_id=req.job_id, status="ok", model_id=MODEL_ID, model_revision=MODEL_REVISION,
                 gpu=GPU, cold_start=cold, timings=t, peak_vram_gb=peak, mime="video/mp4", data=data,
+                width=width, height=height,
             ).model_dump()
         except Exception as exc:  # erro de geração vira status error com a mensagem
             return error_response(req, f"{type(exc).__name__}: {exc}", cold).model_dump()

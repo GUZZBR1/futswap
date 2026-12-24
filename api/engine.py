@@ -24,12 +24,19 @@ def generate(req: WorkerRequest) -> WorkerResponse:
 
 
 def _fake(req: WorkerRequest) -> WorkerResponse:
+    if req.kind == "video":
+        # Marcador, não é um MP4 reproduzível: serve para exercitar o fluxo sem GPU.
+        return _fake_response(req, "video/mp4", b"SIMULACAO", width=480, height=832)
     img = Image.new("RGB", (832, 1024), (60, 60, 60))
     draw = ImageDraw.Draw(img)
     draw.text((416, 512), "SIMULAÇÃO", font=ImageFont.load_default(size=96), fill=(255, 255, 255), anchor="mm")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
+    return _fake_response(req, "image/png", buf.getvalue())
+
+
+def _fake_response(req: WorkerRequest, mime: str, data: bytes, **size: int) -> WorkerResponse:
     return WorkerResponse(
         job_id=req.job_id, status="ok", model_id="fake", model_revision="fake", gpu="none",
-        cold_start=False, timings=Timings(), mime="image/png", data=buf.getvalue(),
+        cold_start=False, timings=Timings(), mime=mime, data=data, **size,
     )

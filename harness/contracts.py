@@ -60,6 +60,8 @@ class WorkerResponse(Strict):
     peak_vram_gb: float | None = None
     mime: str | None = None
     data: bytes | None = None
+    width: int | None = None  # só o vídeo informa; a imagem é medida por quem recebe
+    height: int | None = None
     error: str | None = None
 
     @model_validator(mode="after")
