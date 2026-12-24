@@ -1,0 +1,170 @@
+{
+  "tonho-gol": {
+    "video": "tonho-gol.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "tonho-gol-previa.mp4",
+    "poster": "tonho-gol.jpg"
+  },
+  "bia-gol": {
+    "video": "bia-gol.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "bia-gol-previa.mp4",
+    "poster": "bia-gol.jpg"
+  },
+  "seu-ze-gol-no-fim": {
+    "video": "seu-ze-gol-no-fim.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "seu-ze-gol-no-fim-previa.mp4",
+    "poster": "seu-ze-gol-no-fim.jpg"
+  },
+  "nando-gol-no-fim": {
+    "video": "nando-gol-no-fim.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "nando-gol-no-fim-previa.mp4",
+    "poster": "nando-gol-no-fim.jpg"
+  },
+  "cida-campeao": {
+    "video": "cida-campeao.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "cida-campeao-previa.mp4",
+    "poster": "cida-campeao.jpg"
+  },
+  "juca-campeao": {
+    "video": "juca-campeao.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "juca-campeao-previa.mp4",
+    "poster": "juca-campeao.jpg"
+  },
+  "rafa-deboche": {
+    "video": "rafa-deboche.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "rafa-deboche-previa.mp4",
+    "poster": "rafa-deboche.jpg"
+  },
+  "tonho-deboche": {
+    "video": "tonho-deboche.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "tonho-deboche-previa.mp4",
+    "poster": "tonho-deboche.jpg"
+  },
+  "lurdes-risada": {
+    "video": "lurdes-risada.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "lurdes-risada-previa.mp4",
+    "poster": "lurdes-risada.jpg"
+  },
+  "nando-risada": {
+    "video": "nando-risada.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "nando-risada-previa.mp4",
+    "poster": "nando-risada.jpg"
+  },
+  "cida-raiva-do-juiz": {
+    "video": "cida-raiva-do-juiz.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "cida-raiva-do-juiz-previa.mp4",
+    "poster": "cida-raiva-do-juiz.jpg"
+  },
+  "juca-raiva-do-juiz": {
+    "video": "juca-raiva-do-juiz.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "juca-raiva-do-juiz-previa.mp4",
+    "poster": "juca-raiva-do-juiz.jpg"
+  },
+  "bia-var": {
+    "video": "bia-var.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "bia-var-previa.mp4",
+    "poster": "bia-var.jpg"
+  },
+  "seu-ze-var": {
+    "video": "seu-ze-var.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "seu-ze-var-previa.mp4",
+    "poster": "seu-ze-var.jpg"
+  },
+  "juca-penalti-perdido": {
+    "video": "juca-penalti-perdido.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "juca-penalti-perdido-previa.mp4",
+    "poster": "juca-penalti-perdido.jpg"
+  },
+  "rafa-penalti-perdido": {
+    "video": "rafa-penalti-perdido.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "rafa-penalti-perdido-previa.mp4",
+    "poster": "rafa-penalti-perdido.jpg"
+  },
+  "tonho-rebaixamento": {
+    "video": "tonho-rebaixamento.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "tonho-rebaixamento-previa.mp4",
+    "poster": "tonho-rebaixamento.jpg"
+  },
+  "lurdes-rebaixamento": {
+    "video": "lurdes-rebaixamento.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "lurdes-rebaixamento-previa.mp4",
+    "poster": "lurdes-rebaixamento.jpg"
+  },
+  "nando-trave": {
+    "video": "nando-trave.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "nando-trave-previa.mp4",
+    "poster": "nando-trave.jpg"
+  },
+  "cida-trave": {
+    "video": "cida-trave.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "cida-trave-previa.mp4",
+    "poster": "cida-trave.jpg"
+  },
+  "lurdes-penaltis": {
+    "video": "lurdes-penaltis.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "lurdes-penaltis-previa.mp4",
+    "poster": "lurdes-penaltis.jpg"
+  },
+  "bia-penaltis": {
+    "video": "bia-penaltis.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "bia-penaltis-previa.mp4",
+    "poster": "bia-penaltis.jpg"
+  },
+  "seu-ze-zero-a-zero": {
+    "video": "seu-ze-zero-a-zero.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "seu-ze-zero-a-zero-previa.mp4",
+    "poster": "seu-ze-zero-a-zero.jpg"
+  },
+  "rafa-zero-a-zero": {
+    "video": "rafa-zero-a-zero.mp4",
+    "engine": "modal",
+    "published": true,
+    "preview": "rafa-zero-a-zero-previa.mp4",
+    "poster": "rafa-zero-a-zero.jpg"
+  }
+}
