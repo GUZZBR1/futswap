@@ -100,7 +100,7 @@ export default function Compositor({ onSair }) {
     atualizaSaldo();
   }
 
-  const falta = !foto ? "Envie a sua foto no botão ＋." : !aceito ? "Marque a caixa: a foto é sua e você é maior de 18 anos." : "";
+  const falta = !foto ? "Envie a sua foto no campo “Enviar sua foto”." : !aceito ? "Marque a caixa: a foto é sua e você é maior de 18 anos." : "";
   const criar = () => (falta ? setAvisa(true) : executa(async () => {
     await saldoTotal(atual.type === "video"); // escolhe a carteira certa
     const corpo = new FormData();
@@ -155,12 +155,13 @@ export default function Compositor({ onSair }) {
       {!pedido && (
         <>
           <div className={`compositor ${ouvindo ? "ouvindo" : ""}`}>
+            <label className="envio">
+              {foto ? <img src={foto.url} alt="Sua foto" /> : <span className="envio-icone" aria-hidden="true">📷</span>}
+              <span><b>{foto ? "Foto escolhida" : "Enviar sua foto"}</b><small>{foto ? "Toque para trocar" : "Rosto visível · JPG, PNG ou WebP"}</small></span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
+            </label>
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={200} rows={2} aria-label="Detalhes da cena" placeholder="Detalhes (opcional)" />
             <div className="acoes">
-              <label className="redondo" title="Sua foto">
-                {foto ? <img src={foto.url} alt="Sua foto" /> : "＋"}
-                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
-              </label>
               {voz && <button className={`redondo ${ouvindo ? "ativo" : ""}`} onClick={ditar} aria-pressed={ouvindo} aria-label="Falar">🎤</button>}
               <button className="btn-shine gerar" disabled={!atual || ocupado} onClick={criar}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Ver prévia" : "Criar"}</button>
             </div>
