@@ -1,0 +1,15 @@
+{
+  "source": "https://modal.com/pricing",
+  "retrieved": "2026-12-23",
+  "note": "Preço por segundo de GPU na região padrão da página. Outras regiões custam mais (1,15 a 1,75 vezes, segundo docs/research/imagem.md).",
+  "usd_per_second": {
+    "L4": 0.000206,
+    "A10": 0.000275,
+    "A100-40GB": 0.000608,
+    "A100-80GB": 0.000747,
+    "L40S": 0.000553,
+    "RTX-PRO-6000": 0.000942,
+    "H100": 0.001192,
+    "B200": 0.00208
+  }
+}
