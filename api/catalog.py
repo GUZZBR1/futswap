@@ -410,7 +410,8 @@ def build_preview_request(job_id: str, slug: str, text: str | None, person: Asse
     )
 
 
-def build_request(job_id: str, slug: str, text: str | None, person: Asset) -> WorkerRequest:
+def build_request(job_id: str, slug: str, text: str | None, person: Asset,
+                  motion: str | None = None) -> WorkerRequest:
     """Junta a foto do usuário com a especificação e os assets do template."""
     template = TEMPLATES[slug]
     spec = template.spec
@@ -429,7 +430,10 @@ def build_request(job_id: str, slug: str, text: str | None, person: Asset) -> Wo
     else:
         kind = "image"
         params = {"model": spec.model, "width": spec.width, "height": spec.height}
+    prompt = build_prompt(slug, text)
+    if isinstance(spec, ClipSpec) and motion:  # o movimento que o cliente pediu, já em inglês
+        prompt = f"{prompt} {motion}"
     return WorkerRequest(
-        job_id=job_id, kind=kind, prompt=build_prompt(slug, text), params=params,
+        job_id=job_id, kind=kind, prompt=prompt, params=params,
         assets=[person, *(a.load() for a in template.assets())],
     )

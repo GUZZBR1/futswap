@@ -29,7 +29,7 @@ from fastapi import (
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
-from api import catalog, engine, library, moderation
+from api import catalog, engine, library, moderation, pedido
 from api.schemas import (
     Experience,
     FailureOut,
@@ -122,7 +122,9 @@ class Worker(threading.Thread):
             provenance_id=order_id,
         )
         slug, text = job["experience_slug"], job["inputs_text"]
+        extra = pedido.reescreve(catalog.build_prompt(slug, None), text)
         if job["stage"] == "preview":
+            text = (extra and extra.image) or text
             req = catalog.build_preview_request(order_id, slug, text, person, job.get("club"))
             req.seed = job["attempts"] - 1  # cada nova prévia sai diferente
         else:
@@ -131,7 +133,7 @@ class Worker(threading.Thread):
                     role="person", mime="image/png", data=Path(job["preview_path"]).read_bytes(),
                     provenance_id=order_id,
                 )
-            req = catalog.build_request(order_id, slug, text, person)
+            req = catalog.build_request(order_id, slug, text, person, motion=extra and extra.motion)
         resp = engine.generate(req)
         report = build_report(req, resp, time.perf_counter() - started, load_prices()).model_dump_json()
         if resp.status != "ok" or resp.data is None or resp.mime is None:
