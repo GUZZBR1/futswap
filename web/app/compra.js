@@ -39,6 +39,7 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
   const [passo, setPasso] = useState(sessao ? "confirmando" : "pagar");
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState("");
+  const [saida, setSaida] = useState("pagar"); // o que o botão do erro faz: pagar, conferir ou voltar
 
   useEffect(() => {
     const esc = (e) => e.key === "Escape" && onFechar();
@@ -58,15 +59,21 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
         if (dados?.simulado) break;
         const r = await fetch(`/api/checkout?session_id=${id}`).then((x) => x.json()).catch(() => ({}));
         if (r.pago) { if (r.avulso) setVoltouAvulso(true); break; }
-        if (i === 19 || r.status === "open") {
-          if (vivo) { setErro("O pagamento ainda não foi confirmado. Se você pagou, recarregue a página em alguns minutos."); setPasso("erro"); }
+        const naoPagou = r.status === "open" || r.status === "expired";
+        if (i === 19 || naoPagou) {
+          if (vivo) {
+            setErro(naoPagou ? "O pagamento não foi concluído." : "O pagamento ainda não foi confirmado. Se você já pagou, não pague de novo: confira outra vez em alguns instantes.");
+            // sem resposta definitiva, só confere de novo: abrir outra compra poderia cobrar duas vezes
+            setSaida(!naoPagou ? "conferir" : itens || time ? "pagar" : "voltar");
+            setPasso("erro");
+          }
           return;
         }
       }
       if (vivo) setPasso("pronto");
     })();
     return () => { vivo = false; };
-  }, [passo, sessao, dados]);
+  }, [passo, sessao, dados, itens, time]);
 
   useEffect(() => {
     if (passo !== "pronto") return;
@@ -80,7 +87,7 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
     setDados(null);
     setPasso("pagar");
     const r = await fetch("/api/checkout", { method: "POST", body: JSON.stringify({ itens, time }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
-    if (r.erro) { setErro(r.erro); setPasso("erro"); } else setDados(r);
+    if (r.erro) { setErro(r.erro); setSaida("pagar"); setPasso("erro"); } else setDados(r);
   }
 
   // o resumo já está na página: a janela abre direto no pagamento
@@ -116,7 +123,9 @@ export default function Compra({ preco: vitalicio, itens, time, sessao, onFechar
             {passo === "erro" && (
               <>
                 <p className="erro" role="alert">{erro}</p>
-                <button className="btn-shine grande" onClick={pagar}>Tentar de novo</button>
+                <button className="btn-shine grande" onClick={saida === "conferir" ? () => setPasso("confirmando") : saida === "voltar" ? onFechar : pagar}>
+                  {saida === "conferir" ? "Conferir pagamento" : saida === "voltar" ? "Voltar aos planos" : "Tentar de novo"}
+                </button>
               </>
             )}
             {passo === "pagar" && !dados && <p className="carregando">Abrindo o pagamento…</p>}
