@@ -259,7 +259,7 @@ function Depoimentos({ fotos }) {
   );
 }
 
-const linhas = [["/", "Você no jogo", "Sua foto na cena"], ["/reacoes", "Reações prontas", "Vídeos para postar"]];
+const linhas = [["/", "Você no jogo", "Seu vídeo no jogo"], ["/reacoes", "Reações prontas", "Vídeos para postar"]];
 
 // cabeçalho fixo: no computador as duas páginas ficam à vista; no celular abrem ao tocar no símbolo
 function Topo({ atual, liberado, acao, planos }) {

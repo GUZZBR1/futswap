@@ -8,8 +8,8 @@ const geist = localFont({ src: "./geist.woff2", weight: "100 900" });
 
 export const metadata = {
   metadataBase: new URL(SITE),
-  title: "Foto e vídeo de futebol com IA a partir da sua foto | FutSwap",
-  description: "Envie uma foto e a IA coloca você no estádio. Fotos e vídeos verticais para Instagram e TikTok, com prévia antes de animar.",
+  title: "Vídeos de futebol com IA a partir da sua foto | FutSwap",
+  description: "Envie uma foto e a IA coloca você no estádio. Vídeos verticais para Instagram e TikTok, e reações de torcedor prontas.",
   alternates: { canonical: "/" },
   openGraph: { type: "website", locale: "pt_BR", siteName: "FutSwap" },
   twitter: { card: "summary_large_image" },

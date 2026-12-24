@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { concedeCreditos, temCreditos } from "../../carteira-servidor";
-import { clubes, ehClipe, experiencias, formatos, itemValido, oferta } from "../../config";
+import { clubes, ehClipe, experiencias, itemValido, loteAtual, oferta } from "../../config";
 
 const chave = process.env.STRIPE_SECRET_KEY;
 const publica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
@@ -21,9 +21,16 @@ async function semEntrega(itens) {
   });
 }
 
+// O lote do acesso vitalício sai das vendas confirmadas. Sem a contagem não se cobra um preço chutado.
+async function precoVitalicio() {
+  const r = await fetch(`${process.env.VIRAL_API_URL}/v1/sales`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`vendas: a API respondeu ${r.status}`);
+  return loteAtual((await r.json())[dinheiroReal ? "live" : "test"]).preco;
+}
+
 export async function POST(request) {
   const corpo = await request.json().catch(() => ({}));
-  const itens = Array.isArray(corpo?.itens) ? [...new Set(corpo.itens)] : null; // null = assinatura do Passe Livre
+  const itens = Array.isArray(corpo?.itens) ? [...new Set(corpo.itens)] : null; // null = Passe Livre ou acesso vitalício
   // um time por cena e formato: repetido não entra
   const semRepetir = itens && new Set(itens.map((i) => String(i).replace(/:[^:]*:/, ":"))).size === itens.length;
   const linha = (itens ? itens.some(ehClipe) : corpo?.linha === "reacoes") ? "reacoes" : "cenas"; // cada página vende uma linha
@@ -31,6 +38,7 @@ export async function POST(request) {
   if (itens && !(itens.length && itens.every(itemValido) && semRepetir)) return Response.json({ erro: "Cena inválida." }, { status: 400 });
   const time = itens || linha === "reacoes" ? null : clubes.find(([v]) => v === corpo?.time)?.[0]; // o Passe Livre é de um time só
   if (!itens && !time && linha === "cenas") return Response.json({ erro: "Escolha o seu time." }, { status: 400 });
+  const assinatura = !itens && linha === "cenas";
   // reação pronta não gasta crédito, então também não dá
   const creditos = linha === "reacoes" ? 0 : itens ? itens.length : oferta.creditos;
   // cada campo de metadata aceita até 500 caracteres: os itens vão em blocos de 10
@@ -47,25 +55,24 @@ export async function POST(request) {
   const origem = process.env.SITE_URL || new URL(request.url).origin;
   try {
     // O preço sai do servidor: nada vindo do navegador entra na cobrança.
+    const cobra = (valor, nome, quantity = 1, mais) => ({ quantity, price_data: { currency: "brl", unit_amount: Math.round(valor * 100), product_data: { name: `FutSwap, ${nome}` }, ...mais } });
+    const vitalicio = !itens && linha === "reacoes" ? await precoVitalicio() : null;
+    const linhas = itens
+      ? [linha === "reacoes" ? cobra(oferta.reacoes.avulso, "reação avulsa", itens.length) : cobra(oferta.avulso.video, "vídeo avulso", itens.length)]
+      : [assinatura ? cobra(oferta.mensal, "Passe Livre mensal", 1, { recurring: { interval: "month" } }) : cobra(vitalicio, "acesso vitalício às reações")];
     const sessao = await stripe.checkout.sessions.create({
-      mode: itens ? "payment" : "subscription",
+      mode: assinatura ? "subscription" : "payment",
       ui_mode: "embedded_page",
       redirect_on_completion: "if_required",
       return_url: `${origem}${linha === "reacoes" ? "/reacoes" : ""}/planos?session_id={CHECKOUT_SESSION_ID}`,
       locale: "pt-BR",
       integration_identifier: "futswap_landing_qkzmvtra",
-      line_items: linha === "reacoes"
-        ? [itens
-          ? { quantity: itens.length, price_data: { currency: "brl", unit_amount: Math.round(oferta.reacoes.avulso * 100), product_data: { name: "FutSwap, reação avulsa" } } }
-          : { quantity: 1, price_data: { currency: "brl", unit_amount: Math.round(oferta.reacoes.mensal * 100), recurring: { interval: "month" }, product_data: { name: "FutSwap, Passe Reações mensal" } } }]
-        : itens
-        ? formatos.map(([f, nome]) => ({ quantity: itens.filter((i) => i.endsWith(`:${f}`)).length, price_data: { currency: "brl", unit_amount: Math.round(oferta.avulso[f] * 100), product_data: { name: `FutSwap, ${nome.toLowerCase()} avulso` } } })).filter((l) => l.quantity)
-        : [{ quantity: 1, price_data: { currency: "brl", unit_amount: Math.round(oferta.mensal * 100), recurring: { interval: "month" }, product_data: { name: "FutSwap, Passe Livre mensal" } } }],
+      line_items: linhas,
       metadata,
       // a renovação e o cancelamento chegam pela assinatura, não pela sessão
-      ...(!itens && { subscription_data: { metadata } }),
+      ...(assinatura && { subscription_data: { metadata } }),
     });
-    return Response.json({ clientSecret: sessao.client_secret, id: sessao.id });
+    return Response.json({ clientSecret: sessao.client_secret, id: sessao.id, ...(vitalicio && { preco: vitalicio }) });
   } catch (e) {
     console.error("checkout:", e.message);
     return Response.json({ erro: "Não foi possível abrir o pagamento." }, { status: 502 });

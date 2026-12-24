@@ -8,7 +8,7 @@ export const metadata = {
 };
 
 const secoes = [
-  ["Depois de gerar ou baixar, não há reembolso", "Cada foto ou vídeo é feito na hora, só para você. Depois que você gera uma foto ou um vídeo, ou baixa uma reação, aquela compra não é reembolsada: o arquivo já é seu."],
+  ["Depois de gerar ou baixar, não há reembolso", "Cada vídeo é feito na hora, só para você. Depois que você gera um vídeo, ou baixa uma reação, aquela compra não é reembolsada: o arquivo já é seu."],
   ["Se você ainda não usou", "Sem nada gerado nem baixado, peça em até 7 dias depois da compra e devolvemos o valor inteiro."],
   ["Se der defeito", "Se a geração falhar, o crédito não é gasto e você pode tentar de novo. Se o arquivo entregue vier com defeito ou não der para usar, peça em até 30 dias um novo crédito ou o dinheiro de volta."],
   ["Assinatura", "Cancele quando quiser no estúdio, em Gerenciar ou cancelar assinatura. O acesso continua até o fim do mês pago e não há nova cobrança. Mês em que você já gerou ou baixou algo não é reembolsado."],

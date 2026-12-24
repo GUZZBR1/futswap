@@ -166,3 +166,16 @@ def test_interrupted_or_deleted_preview_returns_the_allowance(client, monkeypatc
     client.app.state.store.interrupt_processing("reinício")  # o que a API faz ao subir de novo
     assert balance(client, wallet) == (5, 15)
     gate.set()
+
+
+def test_sales_counts_only_one_time_library_access(client):
+    key = {"X-Grant-Key": GRANT}
+    for purchase, clips, credits in (
+        ("cs_test_vitalicio", None, 0), ("cs_live_vitalicio", None, 0), ("cs_test_avulsa", ["tonho-gol"], 0),
+        ("cs_test_cenas", None, 2), ("sub_passe", None, 0), ("sim_local", None, 0),
+    ):
+        body = {"purchaseId": purchase, "credits": credits, "clips": clips}
+        assert client.post("/v1/wallets", json=body, headers=key).status_code == 201
+    assert client.get("/v1/sales").json() == {"live": 1, "test": 1}
+    client.post("/v1/wallets/revoke", json={"purchaseId": "cs_live_vitalicio"}, headers=key)
+    assert client.get("/v1/sales").json() == {"live": 0, "test": 1}
