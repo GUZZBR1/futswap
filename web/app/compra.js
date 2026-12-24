@@ -123,6 +123,7 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
                   </div>
                 ))}
                 <p><span>{itens ? "Total, uma vez" : "Cobrado todo mês"}</span><b>{reais(preco)}{!itens && <i>/mês</i>}</b></p>
+                <small>Depois de pagar, você envia a sua foto e vê uma prévia antes do vídeo.</small>
                 <small>Depois de gerar ou baixar, não há reembolso. <a href="/reembolso" target="_blank" style={{ textDecoration: "underline" }}>Ver a política</a></small>
               </div>
             )}
