@@ -105,36 +105,40 @@ class Worker(threading.Thread):
         self.join(timeout=2)
 
     def process(self, job: dict[str, Any]) -> None:
+        """Qualquer falha, na geração ou ao gravar, marca o pedido como falho e devolve o crédito."""
+        try:
+            self._generate(job)
+        except Exception as exc:
+            logger.exception("geração falhou no pedido %s", job["id"])
+            self.store.finish_failed(job["id"], report=json.dumps({"error": f"{type(exc).__name__}: {exc}"}))
+
+    def _generate(self, job: dict[str, Any]) -> None:
         order_id = job["id"]
         started = time.perf_counter()
-        try:
-            person = Asset(
-                role="person",
-                mime=job["photo_mime"],
-                data=Path(job["photo_path"]).read_bytes(),
-                provenance_id=order_id,
-            )
-            slug, text = job["experience_slug"], job["inputs_text"]
-            if job["stage"] == "preview":
-                req = catalog.build_preview_request(order_id, slug, text, person)
-                req.seed = job["attempts"] - 1  # cada nova prévia sai diferente
-            else:
-                if job["preview_path"]:  # anima a imagem que o cliente aprovou, não a selfie
-                    person = Asset(
-                        role="person", mime="image/png", data=Path(job["preview_path"]).read_bytes(),
-                        provenance_id=order_id,
-                    )
-                req = catalog.build_request(order_id, slug, text, person)
-            resp = engine.generate(req)
-        except Exception as exc:
-            logger.exception("geração falhou no pedido %s", order_id)
-            self.store.finish_failed(order_id, report=json.dumps({"error": f"{type(exc).__name__}: {exc}"}))
-            return
-
+        person = Asset(
+            role="person",
+            mime=job["photo_mime"],
+            data=Path(job["photo_path"]).read_bytes(),
+            provenance_id=order_id,
+        )
+        slug, text = job["experience_slug"], job["inputs_text"]
+        if job["stage"] == "preview":
+            req = catalog.build_preview_request(order_id, slug, text, person)
+            req.seed = job["attempts"] - 1  # cada nova prévia sai diferente
+        else:
+            if job["preview_path"]:  # anima a imagem que o cliente aprovou, não a selfie
+                person = Asset(
+                    role="person", mime="image/png", data=Path(job["preview_path"]).read_bytes(),
+                    provenance_id=order_id,
+                )
+            req = catalog.build_request(order_id, slug, text, person)
+        resp = engine.generate(req)
         report = build_report(req, resp, time.perf_counter() - started, load_prices()).model_dump_json()
         if resp.status != "ok" or resp.data is None or resp.mime is None:
             self.store.finish_failed(order_id, report=report)
             return
+        if resp.mime.startswith("image/"):
+            Image.open(io.BytesIO(resp.data)).verify()  # bytes que não abrem não podem virar resultado
         if job["stage"] == "preview":
             self.store.finish_preview(order_id, data=resp.data, report=report)
             return
@@ -275,11 +279,13 @@ def _clean_photo(data: bytes) -> tuple[bytes, str, int, int]:
 
 @router.post("/uploads", status_code=201)
 def create_upload(request: Request, file: UploadFile = File(...)) -> dict[str, str]:
-    _wallet_id(request)  # só quem comprou grava no disco
+    wallet_id = _wallet_id(request)  # só quem comprou grava no disco
     data = _read_limited(file.file, MAX_UPLOAD_BYTES)
     clean, fmt, width, height = _clean_photo(data)
     mime, ext = UPLOAD_FORMATS[fmt]
-    upload_id = request.app.state.store.add_upload(clean, mime=mime, ext=ext, width=width, height=height)
+    upload_id = request.app.state.store.add_upload(
+        clean, mime=mime, ext=ext, width=width, height=height, wallet_id=wallet_id,
+    )
     return {"uploadId": upload_id}
 
 
@@ -415,7 +421,7 @@ def create_order(
 
     replay = store.get_order_by_key(idempotency_key)
     if replay is not None:
-        if replay["request_hash"] != fingerprint:
+        if replay["request_hash"] != fingerprint or replay["wallet_id"] != _wallet_id(request):
             raise HTTPException(409, "Chave de idempotência já usada com outro pedido.")
         response.status_code = 200
         return {"order": _order_out(replay)}
@@ -441,6 +447,8 @@ def create_order(
         raise HTTPException(422, f"A foto precisa ter lado menor de pelo menos {catalog.PHOTO_MIN_SIDE} px.")
 
     wallet_id = _wallet_id(request)
+    if upload["wallet_id"] and upload["wallet_id"] != wallet_id:
+        raise HTTPException(422, "Foto não encontrada ou expirada. Envie a foto de novo.")
     stage = "preview" if experience.type == "video" else "final"
     order_id = uuid.uuid4().hex
     token = secrets.token_urlsafe(32)
@@ -485,6 +493,8 @@ def read_result(order_id: str, request: Request) -> FileResponse:
     row = _authorized_order(request, order_id)
     if row["status"] != "ready" or not row["result_path"]:
         raise HTTPException(409, "Resultado ainda não disponível.")
+    if not Path(row["result_path"]).is_file():
+        raise HTTPException(404, "Arquivo não encontrado.")
     return FileResponse(
         row["result_path"],
         media_type=row["result_mime"],
@@ -530,6 +540,8 @@ def read_preview(order_id: str, request: Request) -> FileResponse:
     row = _authorized_order(request, order_id)
     if row["status"] != "preview_ready" or not row["preview_path"]:
         raise HTTPException(409, "Prévia ainda não disponível.")
+    if not Path(row["preview_path"]).is_file():
+        raise HTTPException(404, "Arquivo não encontrado.")
     return FileResponse(row["preview_path"], media_type="image/png", headers={"Cache-Control": "no-store"})
 
 

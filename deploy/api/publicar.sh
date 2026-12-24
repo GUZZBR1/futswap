@@ -3,6 +3,10 @@
 # de clipes, que o .gitignore deixaria de fora. Rode em uma pasta já ligada ao projeto.
 set -eu
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
+if ! ls "$raiz"/artifacts/library/*.mp4 >/dev/null 2>&1; then
+  echo "artifacts/library sem clipes: gere com 'python -m harness.library' antes de publicar." >&2
+  exit 1
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/artifacts" "$tmp/deploy"

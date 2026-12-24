@@ -33,7 +33,7 @@ Para `model="qwen-2511"` em produção, baixe os pesos antes:
 4. Deixe `availability="coming_soon"` até testar em GPU; depois mude para `available`.
 
 Antes do primeiro uso: `modal deploy workers/video/app.py` e
-`modal run workers/video/app.py::download_weights`. O worker de vídeo ainda não foi testado em GPU.
+`modal run workers/video/app.py::download_weights`. As medições em GPU estão mais abaixo.
 
 ## Verificação
 

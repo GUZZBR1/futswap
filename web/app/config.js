@@ -1,11 +1,22 @@
 import templates from "./templates.json"; // gerado por `python -m harness.library export`
 
+// Com chave de produção da Stripe (pk_live_) nenhum número ou depoimento de exemplo aparece.
+const vendendo = Boolean(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith("pk_live_"));
+
+// Cenas que a API sabe gerar, por "cena:formato". O que não está aqui não é vendido com dinheiro de verdade.
+export const experiencias = {
+  "gol:foto": "gol-no-estadio",
+  "arquibancada:foto": "selfie-na-arquibancada",
+  "chute:foto": "chute-no-gramado",
+  "reacao:video": "reacao-irritada",
+};
+
 // Edite aqui.
 export const oferta = {
   // true = a página mostra números de exemplo, com o aviso "números de exemplo".
   // Antes de publicar, coloque false e preencha "vendidos" com o número real.
-  demo: true,
-  vendidos: 117,
+  demo: !vendendo,
+  vendidos: vendendo ? 0 : 117, // com a venda no ar, preencha com o número real
   online: 4, // usado só no demo; fora dele a página conta os visitantes de verdade
   creditos: 5, // por mês no Passe Livre; 1 crédito = 1 foto ou 1 vídeo. No avulso, cada item vale 1 crédito
   // Preços calculados em docs/precos.md: mudou um valor aqui, o checkout e a página mudam juntos.

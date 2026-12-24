@@ -1,12 +1,25 @@
 import Stripe from "stripe";
 import { concedeCreditos, temCreditos } from "../../carteira-servidor";
-import { clubes, ehClipe, formatos, itemValido, oferta } from "../../config";
+import { clubes, ehClipe, experiencias, formatos, itemValido, oferta } from "../../config";
 
 const chave = process.env.STRIPE_SECRET_KEY;
 const publica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripe = chave && publica ? new Stripe(chave) : null;
 // Sem chaves, a compra é simulada. Nunca em produção na Vercel.
 const podeSimular = !stripe && process.env.VERCEL_ENV !== "production";
+const dinheiroReal = /^(sk|rk)_live_/.test(chave || "");
+// O retorno do pagamento entrega o token por uma semana: um id de sessão antigo no histórico não serve mais.
+const PRAZO_DO_TOKEN = 7 * 24 * 60 * 60;
+
+// As cenas pedidas que a API não gera hoje. Sem resposta dela, nada é dado como disponível.
+async function semEntrega(itens) {
+  const lista = await fetch(`${process.env.VIRAL_API_URL}/v1/experiences`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const prontas = new Set(lista.filter((e) => e.availability === "available").map((e) => e.slug));
+  return itens.filter((i) => {
+    const [cena, , formato] = i.split(":");
+    return !ehClipe(i) && !prontas.has(experiencias[`${cena}:${formato}`]);
+  });
+}
 
 export async function POST(request) {
   const corpo = await request.json().catch(() => ({}));
@@ -28,7 +41,9 @@ export async function POST(request) {
     const walletToken = local ? await concedeCreditos({ id: `sim_${crypto.randomUUID()}`, metadata }).catch(() => null) : null;
     return Response.json({ simulado: true, walletToken });
   }
-  if (!stripe) return Response.json({ erro: "Pagamento não configurado." }, { status: 503 });
+  // sem a chave de concessão o cliente pagaria e não receberia nada
+  if (!stripe || !temCreditos) return Response.json({ erro: "Pagamento não configurado." }, { status: 503 });
+  if (dinheiroReal && itens && (await semEntrega(itens)).length) return Response.json({ erro: "Uma das cenas escolhidas ainda não está disponível." }, { status: 422 });
   const origem = process.env.SITE_URL || new URL(request.url).origin;
   try {
     // O preço sai do servidor: nada vindo do navegador entra na cobrança.
@@ -64,7 +79,8 @@ export async function GET(request) {
     const s = await stripe.checkout.sessions.retrieve(id);
     const pago = s.payment_status === "paid";
     // Se a API estiver fora, o pagamento continua confirmado; o navegador pede o token de novo depois.
-    const walletToken = pago && temCreditos && s.metadata?.linha ? await concedeCreditos(s).catch((e) => (console.error(e.message), null)) : null;
+    const recente = Date.now() / 1000 - s.created < PRAZO_DO_TOKEN;
+    const walletToken = pago && recente && temCreditos && s.metadata?.linha ? await concedeCreditos(s).catch((e) => (console.error(e.message), null)) : null;
     return Response.json({ pago, status: s.status, walletToken });
   } catch {
     return Response.json({ pago: false }, { status: 404 });

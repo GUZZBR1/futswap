@@ -87,6 +87,7 @@ ADDED_COLUMNS = {
         "stage": "TEXT NOT NULL DEFAULT 'final'", "preview_path": "TEXT", "preview_report": "TEXT",
         "photo": "INTEGER NOT NULL DEFAULT 0",
     },
+    "uploads": {"wallet_id": "TEXT"},
     "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
     "wallets": {"clips": "TEXT", "photo_credits": "INTEGER NOT NULL DEFAULT 0"},
 }
@@ -229,7 +230,8 @@ class Store:
 
     # Uploads
 
-    def add_upload(self, data: bytes, *, mime: str, ext: str, width: int, height: int) -> str:
+    def add_upload(self, data: bytes, *, mime: str, ext: str, width: int, height: int,
+                   wallet_id: str | None = None) -> str:
         upload_id = uuid.uuid4().hex
         path = self.uploads_dir / f"{upload_id}{ext}"
         path.write_bytes(data)
@@ -238,7 +240,7 @@ class Store:
             _insert(db, "uploads", {
                 "id": upload_id, "path": str(path), "mime": mime, "width": width, "height": height,
                 "sha256": hashlib.sha256(data).hexdigest(), "created_at": t, "expires_at": later(t),
-                "order_id": None,
+                "order_id": None, "wallet_id": wallet_id,
             })
         return upload_id
 
@@ -346,7 +348,8 @@ class Store:
             stage = stage or row["stage"]
             if _jobs(db, order_id, stage) >= max_attempts:
                 return "no_retries_left"
-            if db.execute("SELECT 1 FROM uploads WHERE id = ?", (row["upload_id"],)).fetchone() is None:
+            photo = db.execute("SELECT expires_at FROM uploads WHERE id = ?", (row["upload_id"],)).fetchone()
+            if photo is None or photo["expires_at"] <= now():
                 return "photo_missing"
             reason = _admit(db, day, max_daily)
             if reason:

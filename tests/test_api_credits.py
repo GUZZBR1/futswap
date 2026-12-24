@@ -40,8 +40,9 @@ def balance(client, wallet):
 
 def order(client, wallet, key, slug=VIDEO):
     headers = {"Idempotency-Key": KEY.format(key), "X-Wallet-Token": wallet}
-    # a foto entra por outra carteira: aqui se testa a cobrança do pedido, não a do envio
-    uploader = {"X-Wallet-Token": grant(client, credits=0, purchase="cs_test_envio")}
+    # a foto entra pela mesma carteira; com token inválido o envio é recusado, então usa uma sem saldo
+    valid = client.get("/v1/wallets/me", headers={"X-Wallet-Token": wallet}).status_code == 200
+    uploader = {"X-Wallet-Token": wallet if valid else grant(client, credits=0, purchase="cs_test_envio")}
     return client.post("/v1/orders", json=order_body(send_upload(client, headers=uploader), slug=slug), headers=headers)
 
 
