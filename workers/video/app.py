@@ -6,6 +6,7 @@ inferência via WanAnimatePipeline do Diffusers. Ver docs/research/video.md.
 Antes da primeira chamada: `modal run workers/video/app.py::download_weights`.
 """
 
+import hashlib
 import subprocess
 import sys
 import time
@@ -37,6 +38,8 @@ DIFFUSERS_DIR = f"{WEIGHTS}/diffusers"
 PROCESS_DIR = f"{WEIGHTS}/original"
 LORA_PATH = f"{WEIGHTS}/lightx2v/{LORA_FILE}"
 DET_PATH = f"{WEIGHTS}/det/yolox_s.onnx"
+EMBEDS_DIR = f"{WEIGHTS}/prompt_embeds"
+MAX_SEQUENCE = 512  # o mesmo padrão de WanAnimatePipeline.__call__
 WAN_DIR = "/opt/Wan2.2"
 PREPROCESS_DIR = f"{WAN_DIR}/wan/modules/animate/preprocess"
 
@@ -57,9 +60,10 @@ image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("git", "ffmpeg", "libgl1", "libglib2.0-0")
     .pip_install(
-        "torch", "torchvision", "diffusers==0.43.0", "transformers", "accelerate",
+        "torch==2.16.0", "torchvision==0.29.2", "diffusers==0.43.0", "transformers", "accelerate",
         "sentencepiece", "ftfy", "imageio[ffmpeg]", "huggingface_hub", "peft",
-        "onnxruntime-gpu", "opencv-python-headless", "decord", "loguru", "pandas",
+        # Os extras trazem as bibliotecas CUDA que o torch não instala (ex.: libcurand).
+        "onnxruntime-gpu[cuda,cudnn]==1.32.0", "opencv-python-headless", "decord", "loguru", "pandas",
         "matplotlib", "pillow", "numpy", "moviepy", "pydantic>=2.7",
     )
     # A extensão CUDA do sam2 é opcional e não compila sem CUDA_HOME, que o build não tem.
@@ -99,6 +103,39 @@ def download_weights() -> None:
     weights.commit()
 
 
+def embeds_path(prompt: str) -> Path:
+    key = hashlib.sha256(f"{MODEL_REVISION}|{MAX_SEQUENCE}|{prompt}".encode()).hexdigest()
+    return Path(EMBEDS_DIR) / f"{key}.pt"
+
+
+def encode_prompt_to_volume(prompt: str, device: str) -> Any:
+    """Codifica o prompt carregando só o codificador de texto (~11 GB) e guarda no Volume."""
+    import torch
+    from diffusers import WanAnimatePipeline
+
+    text = WanAnimatePipeline.from_pretrained(
+        DIFFUSERS_DIR, vae=None, transformer=None, image_encoder=None, image_processor=None,
+        scheduler=None, torch_dtype=torch.bfloat16,
+    ).to(device)
+    embeds, _ = text.encode_prompt(
+        prompt, do_classifier_free_guidance=False, max_sequence_length=MAX_SEQUENCE, device=device,
+    )
+    embeds = embeds.cpu()
+    path = embeds_path(prompt)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(embeds, path)
+    weights.commit()
+    return embeds
+
+
+@app.function(image=image, volumes={WEIGHTS: weights}, cpu=4, memory=32768, timeout=900)
+def cache_prompt(prompt: str) -> None:
+    """Pré-calcula em CPU o prompt fixo de uma cena, para a GPU não carregar o codificador."""
+    if not embeds_path(prompt).exists():
+        encode_prompt_to_volume(prompt, "cpu")
+    print(embeds_path(prompt))
+
+
 class YoloXPerson:
     """Detector de pessoa YOLOX-s, com a interface que `pose2d.Yolo` usa.
 
@@ -113,6 +150,9 @@ class YoloXPerson:
 
         providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
         self.session = onnxruntime.InferenceSession(checkpoint, providers=providers)
+        # O ONNX Runtime cai para CPU sem erro; falhar aqui evita pagar H100 por isso.
+        if "CUDAExecutionProvider" not in self.session.get_providers():
+            raise RuntimeError("ONNX Runtime sem CUDA: o pré-processamento rodaria em CPU")
         self.input_name = self.session.get_inputs()[0].name
 
     def preprocess(self, image):
@@ -252,8 +292,11 @@ class Worker:
 
     def _load(self) -> None:
         """Carrega o pipeline, os LoRAs e o pré-processamento na primeira chamada."""
+        import onnxruntime
         import torch
         from diffusers import AutoencoderKLWan, WanAnimatePipeline
+
+        onnxruntime.preload_dlls()  # carrega as bibliotecas CUDA dos pacotes nvidia-*
 
         sys.path.insert(0, PREPROCESS_DIR)
         import pose2d
@@ -267,12 +310,23 @@ class Worker:
             flux_kontext_path=None,
         )
         vae = AutoencoderKLWan.from_pretrained(DIFFUSERS_DIR, subfolder="vae", dtype=torch.float32)
-        pipe = WanAnimatePipeline.from_pretrained(DIFFUSERS_DIR, vae=vae, dtype=torch.bfloat16)
+        # O codificador de texto fica de fora: o prompt vem pronto do Volume (ver _prompt_embeds).
+        pipe = WanAnimatePipeline.from_pretrained(
+            DIFFUSERS_DIR, vae=vae, text_encoder=None, tokenizer=None, torch_dtype=torch.bfloat16,
+        )
         pipe.load_lora_weights(f"{PROCESS_DIR}/relighting_lora", weight_name="adapter_model.safetensors",
                                adapter_name="relight")
         pipe.load_lora_weights(LORA_PATH, adapter_name="fewstep")
         self.pipe = pipe.to("cuda")
         self.loaded = True
+
+    def _prompt_embeds(self, prompt: str) -> Any:
+        import torch
+
+        path = embeds_path(prompt)
+        if path.exists():
+            return torch.load(path, weights_only=True).to("cuda")
+        return encode_prompt_to_volume(prompt, "cpu").to("cuda")
 
     def _preprocess(self, clip: Path, ref: Path, out_dir: Path, resolution: str, replace: bool) -> None:
         h, w = RESOLUTIONS[resolution]
@@ -313,7 +367,7 @@ class Worker:
             image=image,
             pose_video=pose_video,
             face_video=load_video(str(out_dir / "src_face.mp4")),
-            prompt=prompt,
+            prompt_embeds=self._prompt_embeds(prompt),
             height=height,
             width=width,
             segment_frame_length=SEGMENT_FRAMES,
