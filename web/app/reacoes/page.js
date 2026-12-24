@@ -96,7 +96,8 @@ export default function Reacoes() {
           </section>
         </div>
 
-        {temVideo && (<>
+        {/* já no primeiro desenho: inseridas depois, empurravam a página. Só somem se a API não tiver vídeo */}
+        {(!lido || temVideo) && (<>
           <section id="exemplos" className="scroll-mt-28 pt-36">
             <Titulo a="O lance acabou agora." b="Sua reação já pode sair." />
             <Aparece><p className="mx-auto mt-6 max-w-2xl text-center text-[20px] leading-relaxed text-ink sm:text-[24px]">Escolha a emoção, baixe o vídeo e poste enquanto o jogo ainda é assunto.</p></Aparece>
@@ -126,7 +127,7 @@ export default function Reacoes() {
 
           <section className="so-grande pt-36">
             <div className="px-4"><Titulo a="Tem reação para tudo" b="que acontece em campo." /></div>
-            <Roda cartas={prontos.slice(0, 18).map((r) => ({ href: comprarReacao(r.id), img: capaDe(r.id), alt: `${r.title}, ${r.personaName}`, legenda: <><b>{r.title}</b><small>{r.personaName}</small></> }))} />
+            <Roda cartas={(lido ? prontos : reacoes).slice(0, 18).map((r) => ({ href: comprarReacao(r.id), img: capaDe(r.id), alt: `${r.title}, ${r.personaName}`, legenda: <><b>{r.title}</b><small>{r.personaName}</small></> }))} />
           </section>
         </>)}
 
