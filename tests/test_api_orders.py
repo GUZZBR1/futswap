@@ -46,7 +46,7 @@ def send_upload(client, data=None, headers=None):
 
 def order_body(upload_id, slug="gol-no-estadio", text=None):
     inputs = {"text": text} if text is not None else {}
-    return {"experienceSlug": slug, "inputs": inputs, "uploadId": upload_id, "acceptedTermsVersion": TERMS}
+    return {"experienceSlug": slug, "inputs": inputs, "uploadId": upload_id, "acceptedTermsVersion": TERMS, "consent": "photo_is_mine_adult"}
 
 
 def create_order(client, upload_id, key, **kw):

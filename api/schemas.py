@@ -70,6 +70,7 @@ class OrderIn(CamelModel):
     inputs: dict[str, str] = Field(default_factory=dict)
     upload_id: str
     accepted_terms_version: str
+    consent: Literal["photo_is_mine_adult"]  # a caixa marcada no estúdio: foto própria, maior de 18
 
 
 class WalletIn(CamelModel):

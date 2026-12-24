@@ -22,10 +22,13 @@ async function trata(stripe, { type, data: { object } }) {
   if (type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded") {
     // sessão sem metadata não foi criada por este site
     if (object.payment_status === "paid" && object.metadata?.linha) await concedeCreditos(object);
-  } else if (type === "invoice.paid" && object.billing_reason === "subscription_cycle") {
+  } else if (type === "invoice.paid" && ["subscription_create", "subscription_cycle"].includes(object.billing_reason)) {
     // contas presas numa versão da API anterior a 2025-03-31 mandam estes campos soltos na fatura
     const assinatura = object.parent?.subscription_details ?? { ...object.subscription_details, subscription: object.subscription };
-    if (assinatura?.metadata?.linha) await renovaCreditos(assinatura.subscription, object.id, Number(assinatura.metadata.creditos));
+    if (!assinatura?.metadata?.linha) return;
+    // Se o aviso do Checkout se perdeu, a fatura cria a carteira. Repetir não soma nem desfaz um cancelamento.
+    await concedeCreditos({ id: object.id, subscription: assinatura.subscription, metadata: assinatura.metadata });
+    if (object.billing_reason === "subscription_cycle") await renovaCreditos(assinatura.subscription, object.id, Number(assinatura.metadata.creditos));
   } else if (type === "customer.subscription.deleted" && object.metadata?.linha) {
     await encerraCreditos(object.id);
   } else if ((type === "charge.refunded" && object.refunded) || type === "charge.dispute.created") {

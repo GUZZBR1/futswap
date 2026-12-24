@@ -13,7 +13,7 @@ const PRAZO_DO_TOKEN = 7 * 24 * 60 * 60;
 
 // As cenas pedidas que a API não gera hoje. Sem resposta dela, nada é dado como disponível.
 async function semEntrega(itens) {
-  const lista = await fetch(`${process.env.VIRAL_API_URL}/v1/experiences`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const lista = await fetch(`${process.env.VIRAL_API_URL}/v1/experiences`, { cache: "no-store", signal: AbortSignal.timeout(3000) }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   const prontas = new Set(lista.filter((e) => e.availability === "available").map((e) => e.slug));
   return itens.filter((i) => {
     const [cena, , formato] = i.split(":");
@@ -23,7 +23,7 @@ async function semEntrega(itens) {
 
 // O lote do acesso vitalício sai das vendas confirmadas. Sem a contagem não se cobra um preço chutado.
 async function precoVitalicio() {
-  const r = await fetch(`${process.env.VIRAL_API_URL}/v1/sales`, { cache: "no-store" });
+  const r = await fetch(`${process.env.VIRAL_API_URL}/v1/sales`, { cache: "no-store", signal: AbortSignal.timeout(3000) });
   if (!r.ok) throw new Error(`vendas: a API respondeu ${r.status}`);
   return loteAtual((await r.json())[dinheiroReal ? "live" : "test"]).preco;
 }
