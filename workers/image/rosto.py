@@ -11,6 +11,19 @@ from typing import Any
 TENTATIVAS = 3
 FOLGA = 3.0  # lado do recorte em alturas de rosto: cabeça e ombros
 
+IDADE_MINIMA = 18
+IMPROPRIA = (
+    "Is anyone in this picture nude, in underwear, bare-chested or in a sexual pose? Answer with one word, yes or no."
+)
+
+
+class Recusa(Exception):
+    """Foto ou resultado que não entregamos. O texto é o motivo, sempre um dos que a API conhece."""
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__(f"recusado:{motivo}")
+
+
 PERGUNTA = (
     "Look only at this person's head. Answer with one JSON object and nothing else, using exactly these keys: "
     '"gender": "man" or "woman"; "age": approximate age as a number; "face": "round", "oval", "square" or "long"; '
@@ -19,6 +32,12 @@ PERGUNTA = (
     '"beard": "none", "stubble", "goatee", "short" or "long"; "beard_colour": one or two words or ""; '
     '"glasses": "none" or their colour and shape in at most 4 words; "freckles": true or false.'
 )
+
+
+def confere_idade(resposta: str) -> None:
+    idade = re.search(r'"age":\s*"?(\d+)', resposta)
+    if idade and int(idade[1]) < IDADE_MINIMA:
+        raise Recusa("menor")
 
 
 def frase(resposta: str) -> str:
@@ -63,12 +82,12 @@ def _bgr(imagem: Any) -> Any:
 
 
 def recorte(foto: Any) -> Any:
-    """Cabeça e ombros do maior rosto. Sem rosto encontrado, a foto inteira."""
+    """Cabeça e ombros do maior rosto: o resto do corpo e o fundo nem chegam ao modelo."""
     from harness import score
 
     achados = score.faces(_bgr(foto))
     if not achados:
-        return foto
+        raise Recusa("sem_rosto")
     x, y, largura, altura = (float(v) for v in achados[0][:4])
     meio = max(largura, altura) * FOLGA / 2
     cx, cy = x + largura / 2, y + altura / 2

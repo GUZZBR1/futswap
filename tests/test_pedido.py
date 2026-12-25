@@ -1,6 +1,8 @@
 import io
 import json
 
+import pytest
+
 from api import catalog, pedido
 from harness.contracts import Asset
 
@@ -21,21 +23,36 @@ def _responde(monkeypatch, saida):
 
 
 def test_uma_chamada_por_pedido_e_nenhuma_sem_texto(monkeypatch):
-    chamadas = _responde(monkeypatch, {"image": "Heavy rain.", "motion": "Jumps in the rain."})
+    chamadas = _responde(monkeypatch, {"allowed": True, "image": "Heavy rain.", "motion": "Jumps in the rain."})
     assert pedido.reescreve("cena", None) is None
     assert pedido.reescreve("cena", "na chuva") == pedido.reescreve("cena", "na chuva")
     assert len(chamadas) == 1
 
 
-def test_saida_proibida_e_descartada(monkeypatch):
-    _responde(monkeypatch, {"image": "Nazista flag.", "motion": "Waves."})
-    assert pedido.reescreve("cena", "x") == ("", "Waves.")
+@pytest.mark.parametrize("saida", [
+    {"allowed": False, "image": "", "motion": ""},
+    {"allowed": True, "image": "Nazista flag.", "motion": "Waves."},
+])
+def test_pedido_improprio_e_recusado(monkeypatch, saida):
+    _responde(monkeypatch, saida)
+    with pytest.raises(pedido.Recusado):
+        pedido.reescreve("cena", "x")
 
 
-def test_falha_nao_trava(monkeypatch):
-    _responde(monkeypatch, {})
-    monkeypatch.setattr(pedido.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
-    assert pedido.reescreve("cena", "outro texto") is None
+@pytest.mark.parametrize("saida", [{}, {"image": "Rain."}, {"allowed": "sim"}])
+def test_sem_conferir_nao_passa(monkeypatch, saida):
+    _responde(monkeypatch, saida)
+    with pytest.raises(pedido.Indisponivel):
+        pedido.reescreve("cena", "outro texto")
+
+
+def test_sem_chave_so_a_simulacao_aceita_texto(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("VIRAL_ENGINE", "fake")
+    assert pedido.reescreve("cena", "na chuva") is None
+    monkeypatch.setenv("VIRAL_ENGINE", "modal")
+    with pytest.raises(pedido.Indisponivel):
+        pedido.reescreve("cena", "na chuva")
 
 
 def test_movimento_pedido_entra_no_video():

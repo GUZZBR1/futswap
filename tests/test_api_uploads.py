@@ -62,3 +62,14 @@ def test_png_is_accepted_and_keeps_format(client):
     r = client.post("/v1/uploads", files={"file": ("foto.png", buf.getvalue(), "image/png")})
     assert r.status_code == 201
     assert client.app.state.store.get_upload(r.json()["uploadId"])["mime"] == "image/png"
+
+
+def test_iphone_heic_becomes_jpeg(client):
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 800), (200, 50, 50)).save(buf, format="HEIF")
+    r = upload(client, buf.getvalue(), filename="IMG_0001.HEIC")
+    assert r.status_code == 201
+    row = client.app.state.store.get_upload(r.json()["uploadId"])
+    assert row["mime"] == "image/jpeg"
+    with Image.open(row["path"]) as saved:
+        assert (saved.format, saved.size) == ("JPEG", (600, 800))

@@ -7,7 +7,7 @@ import Compositor from "./compositor";
 import Perguntas from "./perguntas";
 import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
 
-const perguntas = ["E se o Neymar aparecesse na sua casa?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
+const perguntas = ["E se você entrasse em campo pelo seu time?", "E se você marcasse o gol do título?", "E se o seu clube anunciasse você?", "E se você levantasse a taça?"];
 const CRIAR = "/planos?plano=avulso";
 const chamada = `Criar meu vídeo · ${reais(oferta.avulso.video)}`;
 const src = (id) => `/cenas/${id}.jpg`;

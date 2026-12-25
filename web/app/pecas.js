@@ -313,7 +313,7 @@ function Rodape({ frase, links }) {
         <Logo />
         <p>{frase}</p>
       </div>
-      <nav aria-label="Rodapé">{[...links, ["/reembolso", "Política de reembolso"]].map(([href, nome]) => <a key={href} href={href}>{nome}</a>)}</nav>
+      <nav aria-label="Rodapé">{[...links, ["/reembolso", "Política de reembolso"], ["/termos", "Termos"], ["/privacidade", "Privacidade"]].map(([href, nome]) => <a key={href} href={href}>{nome}</a>)}</nav>
       <small>© 2026 FutSwap</small>
     </footer>
   );

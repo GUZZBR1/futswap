@@ -60,4 +60,5 @@ senha. Um login de verdade ainda não existe.
 
 - Só vídeo é vendido. Cada cena do site tem um template em `CLIPS` (`api/catalog.py`); reações prontas saíram do site.
 - As camisas levam o escudo do clube (`assets/templates/clubes`). Escudo é marca registrada: vender exige autorização.
-- Sem moderação da foto enviada e sem página de privacidade.
+- `/termos` e `/privacidade` descrevem o que o sistema faz, mas ainda precisam da revisão de um advogado.
+- Conferência: o texto passa pelo Groq antes de cobrar; idade aparente, rosto e nudez são conferidos no worker de imagem.

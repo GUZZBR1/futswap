@@ -108,7 +108,7 @@ def use_face_models() -> None:
     score.MODELS_DIR = Path(FACE_MODELS)
 
 
-def build_infer(model: str) -> tuple[Callable[..., Any], Callable[[Any], str] | None]:
+def build_infer(model: str) -> tuple[Callable[..., Any], Callable[[Any, str], str] | None]:
     import torch
 
     cfg = MODELS[model]
@@ -157,19 +157,19 @@ def build_infer(model: str) -> tuple[Callable[..., Any], Callable[[Any], str] | 
             )
         return out.images[0]
 
-    def describe(photo: Any) -> str:
-        """O codificador de texto do Qwen é um modelo de visão: descreve a pessoa sem carregar mais nada."""
+    def ask(photo: Any, question: str) -> str:
+        """O codificador de texto do Qwen é um modelo de visão: responde sobre a imagem sem carregar mais nada."""
         small = photo.copy()
         small.thumbnail((768, 768))
-        ask = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": rosto.PERGUNTA}]}]
-        text = pipe.processor.apply_chat_template(ask, tokenize=False, add_generation_prompt=True)
+        chat = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": question}]}]
+        text = pipe.processor.apply_chat_template(chat, tokenize=False, add_generation_prompt=True)
         inputs = pipe.processor(text=[text], images=[small], return_tensors="pt").to("cuda")
         with torch.inference_mode():
             out = pipe.text_encoder.generate(**inputs, max_new_tokens=160, do_sample=False)
         answer = out[:, inputs["input_ids"].shape[1]:]
-        return rosto.frase(pipe.processor.batch_decode(answer, skip_special_tokens=True)[0])
+        return pipe.processor.batch_decode(answer, skip_special_tokens=True)[0]
 
-    return infer, describe if "lora" in cfg else None
+    return infer, ask if "lora" in cfg else None
 
 
 def peak_vram_gb() -> float:
@@ -186,7 +186,7 @@ def run(
     load_s: float,
     cold: bool,
     vram: Callable[[], float | None],
-    describe: Callable[[Any], str] | None = None,
+    ask: Callable[[Any, str], str] | None = None,
 ) -> WorkerResponse:
     cfg = MODELS[model]
     timings = Timings(load_s=load_s)
@@ -211,8 +211,10 @@ def run(
         prompt, seeds = req.prompt, [req.seed]
         if photo is not None:
             images[0] = rosto.recorte(photo)
-            person = describe(images[0]) if describe else None
-            prompt = f"{person} {prompt}" if person else prompt
+            if ask:
+                answer = ask(images[0], rosto.PERGUNTA)
+                rosto.confere_idade(answer)
+                prompt = f"{rosto.frase(answer)} {prompt}".strip()
             seeds = [req.seed * rosto.TENTATIVAS + k for k in range(rosto.TENTATIVAS)]
         timings.preprocess_s = time.perf_counter() - t0
 
@@ -220,6 +222,8 @@ def run(
         size = req.params.get("width", WIDTH), req.params.get("height", HEIGHT)
         results = [infer(prompt, images, seed, *size) for seed in seeds]
         result = rosto.mais_parecida(photo, results) if photo is not None else results[0]
+        if photo is not None and ask and "yes" in ask(result, rosto.IMPROPRIA).lower():
+            raise rosto.Recusa("impropria")
         timings.inference_s = time.perf_counter() - t0
 
         t0 = time.perf_counter()
@@ -269,7 +273,7 @@ class Worker:
     def load(self) -> None:
         t0 = time.perf_counter()
         use_face_models()
-        self.infer, self.describe = build_infer(self.model)
+        self.infer, self.ask = build_infer(self.model)
         self.load_s = time.perf_counter() - t0
         self.served = False
 
@@ -287,6 +291,6 @@ class Worker:
             load_s=self.load_s if cold else 0.0,
             cold=cold,
             vram=peak_vram_gb,
-            describe=self.describe,
+            ask=self.ask,
         )
         return resp.model_dump()

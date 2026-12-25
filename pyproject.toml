@@ -9,6 +9,7 @@ dependencies = [
     "modal>=1.7.1",
     "opencv-python-headless>=5.1.0.95",
     "pillow>=13.0.0",
+    "pillow-heif>=1",
     "pydantic>=2.7",
     "python-multipart>=0.0.37",
     "uvicorn>=0.58.0",

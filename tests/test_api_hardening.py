@@ -25,7 +25,7 @@ def wallet(client, purchase):
 
 
 def order(client, upload, key, who):
-    body = {"experienceSlug": "gol-no-estadio", "inputs": {}, "uploadId": upload, "acceptedTermsVersion": "2026-12-23", "consent": "photo_is_mine_adult"}
+    body = {"experienceSlug": "gol-no-estadio", "inputs": {}, "uploadId": upload, "acceptedTermsVersion": "2026-12-24", "consent": "photo_is_mine_adult"}
     return client.post("/v1/orders", json=body, headers={"Idempotency-Key": key, **who})
 
 

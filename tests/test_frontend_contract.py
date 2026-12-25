@@ -1,7 +1,6 @@
 """Valores repetidos entre o site e a API que precisam andar juntos."""
 
 import re
-import re
 from pathlib import Path
 from typing import get_args
 
