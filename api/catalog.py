@@ -140,8 +140,8 @@ def _shirt(club: str | None) -> str:
     if club is None:
         return _plain("yellow", "athletic t-shirt")
     return (
-        f"a football jersey in {CLUB_SHIRTS[club]}, with the club crest from the second image printed once on the "
-        "left side of the chest, copied exactly, as the only emblem on the jersey"
+        f"a football jersey in {CLUB_SHIRTS[club]}, with one single club crest, copied exactly from the second image, "
+        "on the wearer's left chest, while the other side of the chest is plain fabric"
     )
 
 
@@ -215,8 +215,8 @@ CLIPS = {
     ),
     "torcida-em-casa": (
         "Assistindo ao jogo em casa",
-        "on a living room sofa watching a football match on television with two friends, leaning forward, "
-        "excited face, wearing {shirt}, warm indoor light, snacks on the table",
+        "sitting on a living room sofa between two friends, seen from the front, leaning forward with an excited "
+        "face, wearing {shirt}, watching a football match, warm indoor light, snacks on the coffee table in front",
         "stays seated on the sofa and throws both arms up celebrating a goal, head in frame, while the friends celebrate",
     ),
     "bar": (
@@ -406,7 +406,7 @@ def build_preview_request(job_id: str, slug: str, text: str | None, person: Asse
     return WorkerRequest(
         job_id=job_id, kind="image", assets=[person, *crest],
         prompt=f"{prompt} Detalhes do pedido: {text}" if text else prompt,
-        params={"model": spec.model, "width": spec.width, "height": spec.height},
+        params={"model": spec.model, "width": spec.width, "height": spec.height, "identity": True},
     )
 
 
@@ -417,7 +417,7 @@ def build_request(job_id: str, slug: str, text: str | None, person: Asset,
     spec = template.spec
     if isinstance(spec, ClipSpec):
         kind, text = "video", None  # o texto do cliente já está na imagem aprovada
-        params = {"model": "ti2v-5b", "seconds": spec.seconds}
+        params = {"model": "i2v-a14b", "seconds": spec.seconds}
     elif isinstance(spec, VideoSpec):
         kind = "video"
         # O texto do cliente já está na imagem aprovada. No vídeo o prompt é fixo, para vir pronto do cache:

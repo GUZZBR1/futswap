@@ -14,8 +14,9 @@ export const oferta = {
   online: 4, // usado só no demo; fora dele a página conta os visitantes de verdade
   creditos: 5, // vídeos por mês no Passe Livre. No avulso, cada vídeo vale 1 crédito
   // Preços calculados em docs/precos.md: mudou um valor aqui, o checkout e a página mudam juntos.
-  mensal: 39.9, // Passe Livre, por mês
+  mensal: 49.9, // Passe Livre, por mês
   avulso: { video: 29.9 }, // um vídeo no plano individual
+  pacote: { videos: 3, preco: 59.9 }, // pagamento único, qualquer cena
   reacoes: { mensal: 19.9, avulso: 9.9 }, // página /reacoes, fora de venda
 };
 

@@ -70,6 +70,22 @@ def _embed(recognizer: Any, image: np.ndarray, face: np.ndarray) -> np.ndarray:
     return recognizer.feature(recognizer.alignCrop(image, face)).copy()
 
 
+def compare(reference: np.ndarray, images: list[np.ndarray]) -> list[float] | None:
+    """Similaridade do maior rosto de cada imagem com o da referência; -1 sem rosto. None sem rosto na referência."""
+    if not (found := faces(reference)):
+        return None
+    recognizer = cv2.FaceRecognizerSF.create(_model("sface"), "")
+    target = _embed(recognizer, reference, found[0])
+    scores = []
+    for image in images:
+        other = faces(image)
+        scores.append(
+            float(recognizer.match(target, _embed(recognizer, image, other[0]), cv2.FaceRecognizerSF_FR_COSINE))
+            if other else -1.0
+        )
+    return scores
+
+
 def sample_frames(video: Path, count: int) -> list[np.ndarray]:
     """Até `count` quadros espaçados; só os escolhidos ficam na memória."""
     capture = cv2.VideoCapture(str(video))

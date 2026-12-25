@@ -127,6 +127,15 @@ describe("checkout", () => {
     expect(stripe.checkout.sessions.create.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(2990);
   });
 
+  test("pacote é pagamento único e dá os créditos dele", async () => {
+    expect((await checkout({ pacote: true, time: "santos" })).status).toBe(200);
+    const sessao = stripe.checkout.sessions.create.mock.calls[0][0];
+    expect(sessao.mode).toBe("payment");
+    expect(sessao.subscription_data).toBeUndefined();
+    expect(sessao.metadata.creditos).toBe(3);
+    expect(sessao.line_items[0].price_data.unit_amount).toBe(5990);
+  });
+
   test("a fatura identifica o FutSwap, no avulso e na assinatura", async () => {
     vi.stubEnv("STRIPE_PRODUTO_PASSE", "prod_passe");
     await checkout({ itens: ["gol:santos:video"] });

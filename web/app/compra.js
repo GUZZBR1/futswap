@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { loadStripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import { COMPRA, guardaCarteira } from "./api-cliente";
-import { clubes, imagemDe, miniatura, nomeDe, precoDe, somaDe, reais } from "./config";
+import { clubes, imagemDe, miniatura, nomeDe, oferta, precoDe, somaDe, reais } from "./config";
 
 const chavePublica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 let stripePromise;
@@ -33,8 +33,8 @@ function Confirmacao({ pago, linha }) {
 }
 
 // linha: "reacoes" na página de reações; sessao: id vindo do retorno do Stripe (meios de pagamento que redirecionam)
-export default function Compra({ preco: vitalicio, itens, time, linha, sessao, onFechar, onLiberado }) {
-  const preco = itens ? somaDe(itens) : vitalicio;
+export default function Compra({ preco: vitalicio, itens, pacote, time, linha, sessao, onFechar, onLiberado }) {
+  const preco = itens ? somaDe(itens) : pacote ? oferta.pacote.preco : vitalicio;
   const [passo, setPasso] = useState(sessao ? "confirmando" : "pagar");
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState("");
@@ -90,7 +90,7 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
     setErro("");
     setDados(null);
     setPasso("pagar");
-    const r = await fetch("/api/checkout", { method: "POST", body: JSON.stringify({ itens, time, linha }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
+    const r = await fetch("/api/checkout", { method: "POST", body: JSON.stringify({ itens, pacote, time, linha }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
     if (r.erro) { setErro(r.erro); setSaida("pagar"); setPasso("erro"); } else setDados(r);
   }
 
@@ -104,6 +104,7 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
 
   const linhas = itens ? itens.map((i) => [i, ...nomeDe(i)])
     : linha === "reacoes" ? [["clipe:tonho-gol", "Passe Reações, assinatura mensal", "Todas as reações"]]
+    : pacote ? [[`campeao:${time}`, `Pacote de ${oferta.pacote.videos} vídeos`, "Você escolhe as cenas"]]
     : [[`estadio:${time}`, "Passe Livre, assinatura mensal", clubes.find(([x]) => x === time)?.[1]]];
 
   return (
@@ -122,7 +123,7 @@ export default function Compra({ preco: vitalicio, itens, time, linha, sessao, o
                     {itens && <b>{reais(precoDe(i))}</b>}
                   </div>
                 ))}
-                <p><span>{itens ? "Total, uma vez" : "Cobrado todo mês"}</span><b>{reais(preco)}{!itens && <i>/mês</i>}</b></p>
+                <p><span>{itens || pacote ? "Total, uma vez" : "Cobrado todo mês"}</span><b>{reais(preco)}{!itens && !pacote && <i>/mês</i>}</b></p>
                 <small>Depois de gerar ou baixar, não há reembolso. <a href="/reembolso" target="_blank" style={{ textDecoration: "underline" }}>Ver a política</a></small>
               </div>
             )}

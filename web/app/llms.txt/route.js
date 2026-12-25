@@ -8,6 +8,7 @@ export function GET() {
 
 ## Preços (em reais)
 - Vídeo avulso: ${reais(oferta.avulso.video)}
+- Pacote: ${oferta.pacote.videos} vídeos por ${reais(oferta.pacote.preco)}, pagamento único
 - Passe Livre: ${reais(oferta.mensal)} por mês, ${oferta.creditos} vídeos
 
 ## Páginas

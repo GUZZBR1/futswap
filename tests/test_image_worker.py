@@ -5,6 +5,7 @@ from PIL import Image
 
 from harness.contracts import Asset, WorkerRequest
 from harness.gpus import IMAGE_GPUS
+from workers.image import rosto
 from workers.image.app import MODELS, run
 
 
@@ -33,7 +34,7 @@ def test_revisions_are_pinned_to_commit_hashes():
     assert all(re.fullmatch(r"[0-9a-f]{40}", h) for h in hashes)
 
 
-def test_klein_is_default_model_and_has_no_lora():
+def test_klein_has_no_lora():
     assert "lora" not in MODELS["klein-4b"]
     assert MODELS["klein-4b"]["repo"] == "black-forest-labs/FLUX.2-klein-4B"
 
@@ -87,3 +88,41 @@ def test_phone_photo_is_rotated_and_output_size_is_fixed():
     photo = Asset(role="person", mime="image/jpeg", data=buf.getvalue(), provenance_id="c1")
     run(spy, "klein-4b", request([photo]), load_s=0.0, cold=False, vram=lambda: None)
     assert seen == {"ref": (40, 80), "out": (832, 1024)}
+
+
+def test_identity_describes_the_person_and_returns_the_most_similar(monkeypatch):
+    calls = []
+
+    def infer(prompt, images, seed, width, height):
+        calls.append((prompt, seed))
+        return FakeImage()
+
+    monkeypatch.setattr(rosto, "recorte", lambda photo: photo)
+    monkeypatch.setattr(rosto, "mais_parecida", lambda photo, results: results[-1])
+    payload = WorkerRequest(
+        job_id="j1", kind="image", prompt="cena", assets=[png_asset()], seed=2, params={"identity": True},
+    ).model_dump()
+    resp = run(infer, "qwen-2511", payload, load_s=0.0, cold=False, vram=lambda: None, describe=lambda photo: "Pessoa.")
+    assert resp.status == "ok"
+    assert calls == [("Pessoa. cena", 6), ("Pessoa. cena", 7), ("Pessoa. cena", 8)]
+
+
+def test_most_similar_wins_and_photo_without_face_keeps_the_first(monkeypatch):
+    from harness import score
+
+    photo, tries = Image.new("RGB", (8, 8)), [Image.new("RGB", (8, 8), (n, 0, 0)) for n in range(3)]
+    monkeypatch.setattr(score, "compare", lambda reference, images: [0.2, 0.7, -1.0])
+    assert rosto.mais_parecida(photo, tries) is tries[1]
+    monkeypatch.setattr(score, "compare", lambda reference, images: None)
+    assert rosto.mais_parecida(photo, tries) is tries[0]
+
+
+def test_facial_hair_comes_from_the_photo_and_never_goes_to_a_woman():
+    man = ('{"gender": "man", "age": 50, "face": "round", "hair": "dark, short, curly", "moustache": "thick", '
+           '"moustache_colour": "black", "beard": "none", "glasses": "none", "freckles": false}')
+    assert rosto.frase(man) == (
+        "The person is a man of about 50 with a round face, dark, short, curly hair, a thick black moustache.")
+    assert "moustache" not in rosto.frase(man.replace('"man"', '"woman"'))
+    assert "clean-shaven" in rosto.frase(man.replace("thick", "none"))
+    assert "long" not in rosto.frase(man.replace('"beard": "none"', '"beard": "long"'))
+    assert rosto.frase("não sei") == ""

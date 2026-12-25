@@ -79,8 +79,8 @@ def _encode(frames, out: Path) -> None:
     image=image, gpu=GPU, volumes={WEIGHTS: weights}, timeout=1800,
     # Ocioso custa como gerando: 60 s de espera na L40S são US$ 0,033, e carregar de novo, US$ 0,009 (17 s).
     # Em lote as chamadas vêm uma atrás da outra e o contêiner continua quente.
-    scaledown_window=15,
-    max_containers=1, retries=0,
+    scaledown_window=5,
+    max_containers=3, retries=0,  # um por pedido em paralelo (VIRAL_WORKERS na API)
 )
 class Worker:
     @modal.enter()

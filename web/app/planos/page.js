@@ -11,6 +11,7 @@ import Logo from "../logo";
 const passe = oferta.mensal;
 const abas = [
   { id: "passe", nome: "Passe Livre", resumo: `${reais(passe)} por mês`, detalhe: `${oferta.creditos} vídeos` },
+  { id: "pacote", nome: `Pacote ${oferta.pacote.videos}`, resumo: reais(oferta.pacote.preco), detalhe: `${oferta.pacote.videos} vídeos, uma vez` },
   { id: "avulso", nome: "Lance Avulso", resumo: `${reais(oferta.avulso.video)} o vídeo`, detalhe: "pague só uma cena" },
 ];
 
@@ -51,7 +52,8 @@ export default function Planos() {
   const tipo = catalogo.find((c) => c.id === cena);
   const itens = marcadas.map((c) => `${c}:${time}:video`);
   const avulso = plano === "avulso";
-  const total = avulso ? somaDe(itens) : passe;
+  const pacote = plano === "pacote";
+  const total = avulso ? somaDe(itens) : pacote ? oferta.pacote.preco : passe;
   const clube = clubes.find(([v]) => v === time)?.[1];
   const vista = time || "flamengo"; // prévia antes de escolher
 
@@ -63,7 +65,7 @@ export default function Planos() {
       // ?time= já vem marcado; com cena e time, a cena entra pronta para pagar
       const t = clubes.find(([v]) => v === q.get("time"))?.[0];
       const c = catalogo.find((x) => x.id === q.get("cena"));
-      if (q.get("plano") === "avulso") setPlano("avulso");
+      if (abas.some((a) => a.id === q.get("plano"))) setPlano(q.get("plano"));
       if (t) { setTime(t); setEtapa(2); }
       if (c) setCena(c.id);
       if (c && t) setMarcadas([c.id]);
@@ -74,7 +76,7 @@ export default function Planos() {
 
   // no Passe Livre a prévia passa sozinha por tudo que está incluído
   useEffect(() => {
-    if (plano !== "passe" || compra || exemplo) return;
+    if (plano === "avulso" || compra || exemplo) return;
     const t = setInterval(() => setCena((c) => catalogo[(catalogo.findIndex((x) => x.id === c) + 1) % catalogo.length].id), 2600);
     return () => clearInterval(t);
   }, [plano, compra, exemplo]);
@@ -87,12 +89,12 @@ export default function Planos() {
   };
   const quantas = `${marcadas.length} ${marcadas.length === 1 ? "cena" : "cenas"}`;
   // o botão fixo sempre leva ao próximo passo
-  const botao = !avulso ? { texto: clube ? "Assinar agora" : "Escolha o time", ok: clube }
+  const botao = !avulso ? { texto: clube ? (pacote ? `Pagar ${reais(total)}` : "Assinar agora") : "Escolha o time", ok: clube }
     : !time ? { texto: "Escolha o time" }
     : etapa === 1 ? { texto: "Continuar", ok: true, ir: 2 }
     : !marcadas.length ? { texto: "Escolha uma ou mais cenas" }
     : { texto: `Pagar ${reais(total)}`, ok: true };
-  const comprar = () => { localStorage.setItem("futswap-time", time); setCompra(avulso ? { itens } : { time }); };
+  const comprar = () => { localStorage.setItem("futswap-time", time); setCompra(avulso ? { itens } : { time, pacote }); };
   const fechar = useCallback(() => setCompra(null), []);
   // o Next guarda esta página ao sair: sem limpar, o pagamento reabriria na volta
   const liberar = useCallback(() => { localStorage.setItem("futswap-acesso", "1"); setCompra(null); setMarcadas([]); setEtapa(1); router.push("/"); }, [router]);
@@ -145,15 +147,15 @@ export default function Planos() {
 
           {!avulso && (
             <div className="bloco">
-              <h1>Passe Livre mensal</h1>
-              <p className="preco"><b>{reais(passe)}</b> por mês</p>
-              <p className="ajuda">Assinatura: {oferta.creditos} vídeos por mês com o seu time.</p>
+              <h1>{pacote ? `Pacote de ${oferta.pacote.videos} vídeos` : "Passe Livre mensal"}</h1>
+              <p className="preco"><b>{reais(total)}</b> {pacote ? "uma vez" : "por mês"}</p>
+              <p className="ajuda">{pacote ? `${reais(total / oferta.pacote.videos)} por vídeo, sem mensalidade.` : `Assinatura: ${oferta.creditos} vídeos por mês com o seu time.`}</p>
             </div>
           )}
 
           {!avulso && <h2 className="passo-topo solto"><b>Escolha o seu time</b></h2>}
           {!avulso && listaTimes}
-          {!avulso && <div className="bloco incluso"><ul>{beneficios.map((b) => <li key={b}>{b}</li>)}</ul></div>}
+          {!avulso && <div className="bloco incluso"><ul>{[pacote ? `${oferta.pacote.videos} vídeos, você escolhe as cenas` : beneficios[0], ...beneficios.slice(1)].map((b) => <li key={b}>{b}</li>)}</ul></div>}
 
           {avulso && (
             <>
@@ -184,16 +186,16 @@ export default function Planos() {
 
           <div className="fecha-compra">
             <div>
-              <small>{!avulso ? `Passe Livre${clube ? ` · ${clube}` : ""}` : quantas}</small>
-              <b>{reais(total)}{!avulso && <i>/mês</i>}</b>
+              <small>{!avulso ? `${pacote ? "Pacote" : "Passe Livre"}${clube ? ` · ${clube}` : ""}` : quantas}</small>
+              <b>{reais(total)}{plano === "passe" && <i>/mês</i>}</b>
             </div>
             <button type="button" className="btn-shine" disabled={!botao.ok} onClick={() => (botao.ir ? setEtapa(botao.ir) : comprar())}>{botao.texto}</button>
           </div>
-          <p className="garantias">{avulso ? "Pagamento único, sem mensalidade." : "Cobrança mensal. Cancele quando quiser."} Seu cartão não passa pelo nosso servidor.</p>
+          <p className="garantias">{plano !== "passe" ? "Pagamento único, sem mensalidade." : "Cobrança mensal. Cancele quando quiser."} Seu cartão não passa pelo nosso servidor.</p>
         </section>
       </main>
 
-      <AnimatePresence>{compra && <Compra preco={passe} itens={compra.itens} time={compra.time} sessao={compra.sessao} onFechar={fechar} onLiberado={liberar} />}</AnimatePresence>
+      <AnimatePresence>{compra && <Compra preco={passe} itens={compra.itens} pacote={compra.pacote} time={compra.time} sessao={compra.sessao} onFechar={fechar} onLiberado={liberar} />}</AnimatePresence>
     </MotionConfig>
   );
 }
