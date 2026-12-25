@@ -1,11 +1,12 @@
 // Chamadas do navegador à API (mesma origem; ver rewrites em next.config.mjs).
 export const CARTEIRA = "futswap-carteira"; // token dos créditos
-export const COMPRA = "futswap-compra"; // id da sessão paga que ainda não virou carteira
+const COMPRA = "futswap-compra"; // sessões de pagamento abertas que ainda não viraram carteira: [{ id, em }]
+const PRAZO_DA_COMPRA = 7 * 24 * 60 * 60 * 1000; // depois disso /api/checkout não entrega mais o token
 
 // Este navegador já comprou: abre o estúdio. Não é controle de acesso, quem cobra é a API.
 const ACESSO = "futswap-acesso";
 export const leAcesso = () => localStorage.getItem(ACESSO) === "1";
-export const liberaAcesso = () => localStorage.setItem(ACESSO, "1");
+export const liberaAcesso = () => { localStorage.setItem(ACESSO, "1"); window.dispatchEvent(new Event("storage")); }; // o navegador só avisa as outras abas
 export const ouveAcesso = (f) => { window.addEventListener("storage", f); return () => window.removeEventListener("storage", f); };
 
 const TODAS = "futswap-carteiras"; // cada compra é uma carteira; comprar de novo não pode perder a anterior
@@ -19,15 +20,25 @@ export function guardaCarteira(token) {
   localStorage.setItem(CARTEIRA, token);
 }
 
-// uma compra paga sem carteira ainda (API fora na hora): pede de novo. Devolve true se continua pendente
+function compras() {
+  const valor = localStorage.getItem(COMPRA);
+  if (!valor) return [];
+  if (valor.startsWith("cs_")) return [{ id: valor, em: Date.now() }]; // formato antigo: um id só
+  try { return JSON.parse(valor).filter((c) => Date.now() - c.em < PRAZO_DA_COMPRA); } catch { return []; }
+}
+export const esqueceCompra = (id) => localStorage.setItem(COMPRA, JSON.stringify(compras().filter((c) => c.id !== id)));
+// guardada ao abrir o pagamento, e não ao confirmar: a aba pode fechar entre pagar e a confirmação chegar
+export const lembraCompra = (id) => localStorage.setItem(COMPRA, JSON.stringify([...compras().filter((c) => c.id !== id), { id, em: Date.now() }]));
+
+// busca os créditos das compras que ficaram sem confirmação. Devolve true se alguma foi feita e ainda não os entregou
 export async function recuperaCompra() {
-  const id = localStorage.getItem(COMPRA);
-  if (!id) return false;
-  const r = await fetch(`/api/checkout?session_id=${id}`).then((x) => x.json()).catch(() => ({}));
-  if (!r.walletToken) return true;
-  guardaCarteira(r.walletToken);
-  localStorage.removeItem(COMPRA);
-  return false;
+  const pendentes = await Promise.all(compras().map(async ({ id }) => {
+    const r = await fetch(`/api/checkout?session_id=${id}`).then((x) => x.json()).catch(() => ({}));
+    if (r.walletToken) { guardaCarteira(r.walletToken); liberaAcesso(); }
+    if (r.walletToken || r.status === "expired") esqueceCompra(id);
+    return !r.walletToken && r.status === "complete";
+  }));
+  return pendentes.includes(true);
 }
 
 // todas as compras deste navegador: { credits, previewsLeft, clips, token }; sem clips = biblioteca inteira

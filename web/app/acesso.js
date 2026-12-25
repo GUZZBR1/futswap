@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import { copiaLinkDeAcesso, liberaAcesso, recebeLink } from "./api-cliente";
+import { usePathname } from "next/navigation";
+import { copiaLinkDeAcesso, liberaAcesso, recebeLink, recuperaCompra } from "./api-cliente";
 
-// Fica no layout: quando o endereço traz um link de acesso, guarda as compras e recarrega sem ele.
+// Fica no layout: busca compras pagas que ficaram sem confirmação e, quando o endereço traz um link de acesso,
+// guarda as compras dele e recarrega.
 export default function AbreLink() {
+  const pagina = usePathname(); // trocar de página não remonta o layout: confere de novo
   useEffect(() => {
-    if (!location.hash.startsWith("#acesso=")) return;
+    if (!location.hash.startsWith("#acesso=")) { recuperaCompra(); return; }
     recebeLink().then((aceitas) => {
       // o estúdio de cenas só abre para quem comprou cenas
       const abre = aceitas.some((c) => c.clips === undefined || c.credits + c.photoCredits > 0);
@@ -15,7 +18,7 @@ export default function AbreLink() {
       if (abre && location.pathname === "/") location.replace("/estudio"); // links antigos apontam para a inicial
       else location.reload();
     });
-  }, []);
+  }, [pagina]);
   return null;
 }
 

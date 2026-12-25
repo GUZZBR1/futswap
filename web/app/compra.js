@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { loadStripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
-import { COMPRA, guardaCarteira } from "./api-cliente";
+import { esqueceCompra, guardaCarteira, lembraCompra, liberaAcesso } from "./api-cliente";
 import { clubes, imagemDe, miniatura, nomeDe, oferta, precoDe, somaDe, reais } from "./config";
 
 const chavePublica = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
@@ -53,18 +53,18 @@ export default function Compra({ preco: vitalicio, itens, pacote, time, linha, s
     let vivo = true;
     (async () => {
       const id = sessao || dados?.id;
+      if (sessao) lembraCompra(id); // o banco pode devolver a pessoa em outro navegador
       for (let i = 0; i < 20 && vivo; i++) {
         await espera(i ? 1500 : 1600);
         if (dados?.simulado) { if (dados.walletToken) guardaCarteira(dados.walletToken); break; }
         const r = await fetch(`/api/checkout?session_id=${id}`).then((x) => x.json()).catch(() => ({}));
         if (r.pago) {
-          if (r.walletToken) guardaCarteira(r.walletToken);
-          else localStorage.setItem(COMPRA, id);
+          // sem token (API fora na hora) a compra continua lembrada e o estúdio busca de novo
+          if (r.walletToken) { guardaCarteira(r.walletToken); esqueceCompra(id); }
+          if (linha !== "reacoes") liberaAcesso(); // já aqui: a janela pode fechar antes de abrir o estúdio
           break;
         }
         const naoPagou = r.status === "open" || r.status === "expired";
-        // Pix e afins: a compra foi feita e o dinheiro confirma depois; a página busca os créditos quando voltar
-        if (r.status === "complete") localStorage.setItem(COMPRA, id);
         if (i === 19 || naoPagou) {
           if (vivo) {
             setErro(naoPagou ? "O pagamento não foi concluído." : "O pagamento ainda não foi confirmado. Se você já pagou, não pague de novo: confira outra vez em alguns instantes.");
@@ -78,7 +78,7 @@ export default function Compra({ preco: vitalicio, itens, pacote, time, linha, s
       if (vivo) setPasso("pronto");
     })();
     return () => { vivo = false; };
-  }, [passo, sessao, dados]);
+  }, [passo, sessao, dados, linha]);
 
   useEffect(() => {
     if (passo !== "pronto") return;
@@ -91,7 +91,9 @@ export default function Compra({ preco: vitalicio, itens, pacote, time, linha, s
     setDados(null);
     setPasso("pagar");
     const r = await fetch("/api/checkout", { method: "POST", body: JSON.stringify({ itens, pacote, time, linha }) }).then((x) => x.json()).catch(() => ({ erro: "Sem conexão." }));
-    if (r.erro) { setErro(r.erro); setSaida("pagar"); setPasso("erro"); } else setDados(r);
+    if (r.erro) { setErro(r.erro); setSaida("pagar"); setPasso("erro"); return; }
+    if (r.id) lembraCompra(r.id);
+    setDados(r);
   }
 
   // o resumo já está na página: a janela abre direto no pagamento
