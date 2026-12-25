@@ -229,3 +229,17 @@ def test_refused_text_is_not_charged(client, monkeypatch):
     wallet = grant(client)
     assert order(client, wallet, 1).status_code == 422
     assert balance(client, wallet) == (5, 15)
+
+
+@pytest.mark.parametrize("slug", ["gol-no-estadio", VIDEO])  # crédito e prévia
+def test_failure_after_chargeback_does_not_give_the_credit_back(client, monkeypatch, slug):
+    inside, gate = threading.Event(), threading.Event()
+    monkeypatch.setattr(engine, "generate", lambda req: (inside.set(), gate.wait(15), fail(req))[2])
+    wallet = grant(client)
+    made = order(client, wallet, 1, slug=slug).json()
+    assert inside.wait(10)
+    revoke = {"purchaseId": "cs_test_compra_1"}
+    assert client.post("/v1/wallets/revoke", json=revoke, headers={"X-Grant-Key": GRANT}).status_code == 204
+    gate.set()
+    wait_status(client, made["order"]["id"], made["accessToken"], {"failed"})
+    assert balance(client, wallet) == (0, 0)

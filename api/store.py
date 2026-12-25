@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS wallets (
     previews_left INTEGER NOT NULL,
     created_at TEXT NOT NULL,
     clips TEXT,
-    photo_credits INTEGER NOT NULL DEFAULT 0
+    photo_credits INTEGER NOT NULL DEFAULT 0,
+    revoked INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS renewals (
     id TEXT PRIMARY KEY,
@@ -98,7 +99,7 @@ ADDED_COLUMNS = {
     },
     "uploads": {"wallet_id": "TEXT"},
     "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
-    "wallets": {"clips": "TEXT", "photo_credits": "INTEGER NOT NULL DEFAULT 0"},
+    "wallets": {"clips": "TEXT", "photo_credits": "INTEGER NOT NULL DEFAULT 0", "revoked": "INTEGER NOT NULL DEFAULT 0"},
 }
 # Prévias que cada crédito comprado dá direito a gerar. Sem teto, a prévia grátis seria GPU ilimitada.
 PREVIEWS_PER_CREDIT = 3
@@ -192,16 +193,19 @@ def _charge(db: sqlite3.Connection, wallet_id: str | None, stage: str, photo: bo
 
 
 def _refund(db: sqlite3.Connection, order_id: str) -> None:
-    """Devolve o crédito ou a prévia de uma geração que não entregou resultado. Chamar uma vez por geração."""
+    """Devolve o crédito ou a prévia de uma geração que não entregou resultado. Chamar uma vez por geração.
+
+    Compra encerrada (reembolso, contestação) não recebe nada de volta: o dinheiro já voltou ao cliente.
+    """
     row = db.execute("SELECT wallet_id, charged, stage FROM orders WHERE id = ?", (order_id,)).fetchone()
     if row is None or not row["wallet_id"]:
         return
     if row["stage"] == "preview":
-        db.execute("UPDATE wallets SET previews_left = previews_left + 1 WHERE id = ?", (row["wallet_id"],))
+        db.execute("UPDATE wallets SET previews_left = previews_left + 1 WHERE id = ? AND NOT revoked", (row["wallet_id"],))
     if not row["charged"]:
         return
     column = "photo_credits" if row["charged"] == 2 else "credits"
-    db.execute(f"UPDATE wallets SET {column} = {column} + 1 WHERE id = ?", (row["wallet_id"],))
+    db.execute(f"UPDATE wallets SET {column} = {column} + 1 WHERE id = ? AND NOT revoked", (row["wallet_id"],))
     db.execute("UPDATE orders SET charged = 0 WHERE id = ?", (order_id,))
 
 
@@ -328,7 +332,7 @@ class Store:
                 (wallet_id, purchase_id, now()),
             )
             db.execute(
-                "UPDATE wallets SET credits = 0, photo_credits = 0, previews_left = 0, clips = '[]' "
+                "UPDATE wallets SET credits = 0, photo_credits = 0, previews_left = 0, clips = '[]', revoked = 1 "
                 "WHERE purchase_id = ?",
                 (purchase_id,),
             )
