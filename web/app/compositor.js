@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { api, arquivo, gerenciaAssinatura, recuperaCompra, saldoTotal } from "./api-cliente";
 import Compra from "./compra";
 import { catalogo, clubes, miniatura, oferta } from "./config";
-import { Confete, ProximaCena } from "./depois";
+import { ProximaCena } from "./depois";
+import { Ambiente, Confete, Festa } from "./festa";
 import { CopiaLink } from "./acesso";
 
 const TERMOS = "2026-12-24"; // versão de /termos e /privacidade
@@ -49,7 +50,7 @@ function Carregando({ cena, desde }) {
   );
 }
 
-export default function Compositor({ onSair }) {
+export default function Compositor() {
   const [texto, setTexto] = useState("");
   const [cenas, setCenas] = useState([]);
   const [escolha, setEscolha] = useState(null);
@@ -109,6 +110,7 @@ export default function Compositor({ onSair }) {
           if (caminho) {
             const url = await arquivo(caminho, pedido.token);
             if (vivo) setMidia({ url, video: !!o.result?.media.mime.startsWith("video/") });
+            localStorage.removeItem(PEDIDO); // já entregue: da próxima vez o estúdio abre para criar, e este fica em "Seus vídeos"
           }
           atualizaSaldo();
           if (["deleted", "expired"].includes(o.status)) { esquece(pedido.id); outro(); }
@@ -231,6 +233,10 @@ export default function Compositor({ onSair }) {
   const status = estado?.status;
   const pronto = status === "ready" && midia;
   const outros = videos.filter((v) => v.id !== pedido?.id);
+  const este = videos.find((v) => v.id === pedido?.id);
+  const clube = este?.time || time;
+  const festeja = pronto && !!este && !este.visto; // a comemoração toca uma vez por vídeo
+  const viu = useCallback(() => setVideos(gravaVideos(leVideos().map((v) => (v.id === pedido?.id ? { ...v, visto: true } : v)))), [pedido]);
 
   return (
     <motion.section className="estudio" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
@@ -273,10 +279,10 @@ export default function Compositor({ onSair }) {
         </>
       )}
 
-      {pronto && <><Confete /><h1 className="golaco">Golaço!<span>O seu vídeo está pronto.</span></h1></>}
+      {pronto && <><Ambiente time={clube} />{festeja ? <Festa time={clube} aoFim={viu} /> : <Confete time={clube} />}<h1 className="golaco">Golaço!<span>O seu vídeo está pronto.</span></h1></>}
       {pedido && (
-        <div className="resultado cromo" aria-live="polite">
-          {midia && (midia.video ? <video src={midia.url} controls autoPlay loop muted playsInline /> : <img src={midia.url} alt="Resultado" />)}
+        <div className={`resultado ${pronto ? "trofeu" : "cromo"}`} aria-live="polite">
+          {midia && <div className="moldura">{midia.video ? <video src={midia.url} controls autoPlay loop muted playsInline /> : <img src={midia.url} alt="Resultado" />}</div>}
           {(rodando || (status === "ready" && !midia)) && <Carregando cena={atual || estado ? miniatura(`/cenas/${time}/${(estado?.experienceSlug || atual.slug).slice(6)}.jpg`) : null} desde={estado?.createdAt} />}
           {status === "preview_ready" && <button className="btn-shine grande" disabled={ocupado} onClick={() => age("approve")}>Gerar o vídeo</button>}
           {pronto && (
@@ -321,7 +327,6 @@ export default function Compositor({ onSair }) {
       <CopiaLink />
       <AnimatePresence>{compra && <Compra preco={oferta.mensal} itens={compra.itens} pacote={compra.pacote} time={compra.time} onFechar={fechaCompra} onLiberado={pagou} />}</AnimatePresence>
 
-      {process.env.NODE_ENV !== "production" && <button className="sair" onClick={onSair}>Sair do estúdio (só aparece em teste)</button>}
     </motion.section>
   );
 }

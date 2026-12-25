@@ -60,7 +60,7 @@ export default function Reacoes() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <Topo atual="/reacoes" liberado={liberado} acao="Quero as reações" planos={PLANOS} />
+      <Topo casa="/" acao={liberado ? "Comprar mais" : "Quero as reações"} destino={PLANOS} />
 
       <main className="mx-auto max-w-[1400px] px-4 pt-[calc(92px+var(--sale-h))] pb-24 sm:px-6">
         {liberado ? (

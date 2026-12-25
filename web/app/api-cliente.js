@@ -2,6 +2,12 @@
 export const CARTEIRA = "futswap-carteira"; // token dos créditos
 export const COMPRA = "futswap-compra"; // id da sessão paga que ainda não virou carteira
 
+// Este navegador já comprou: abre o estúdio. Não é controle de acesso, quem cobra é a API.
+const ACESSO = "futswap-acesso";
+export const leAcesso = () => localStorage.getItem(ACESSO) === "1";
+export const liberaAcesso = () => localStorage.setItem(ACESSO, "1");
+export const ouveAcesso = (f) => { window.addEventListener("storage", f); return () => window.removeEventListener("storage", f); };
+
 const TODAS = "futswap-carteiras"; // cada compra é uma carteira; comprar de novo não pode perder a anterior
 
 // valor estragado no navegador não pode travar o estúdio de quem já pagou
