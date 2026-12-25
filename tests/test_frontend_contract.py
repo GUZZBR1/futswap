@@ -43,4 +43,4 @@ def test_preview_request_dresses_the_person_with_the_chosen_club(club):
     assert "{shirt}" not in req.prompt and len(req.assets) == (2 if club else 1)
     assert len(catalog.build_preview_request("j", "video-arbitro", None, person, club).assets) == 1
     final = catalog.build_request("j", "video-gol", "ignorado", person)
-    assert final.params == {"model": "ti2v-5b", "seconds": 5} and "ignorado" not in final.prompt
+    assert final.params == {"model": "i2v-a14b", "seconds": 5} and "ignorado" not in final.prompt

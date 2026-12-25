@@ -8,16 +8,19 @@ Dependências pesadas são importadas só dentro das funções que rodam no cont
 import io
 import math
 import time
+from pathlib import Path
 from typing import Any, Callable
 
 import modal
 
 from harness.contracts import Timings, WorkerRequest, WorkerResponse
 from harness.gpus import DEFAULT_IMAGE_MODEL, IMAGE_GPUS
+from workers.image import rosto
 
 WEIGHTS = "/weights"
 WIDTH, HEIGHT = 832, 1024  # retrato 4:5; ambos múltiplos de 32
 MAX_REF_SIDE = 1536
+FACE_MODELS = f"{WEIGHTS}/rosto"  # detector e reconhecedor de rosto do harness.score
 
 # Revisões: sha de cada repositório, consultado em https://huggingface.co/api/models/<repo>.
 MODELS: dict[str, dict[str, Any]] = {
@@ -64,6 +67,8 @@ image = (
     .uv_pip_install(
         "diffusers==0.43.0",
         "torch",
+        "torchvision",  # o processador do Qwen exige
+        "opencv-python-headless>=5.1.0.95",
         "transformers",
         "accelerate",
         "peft",
@@ -72,7 +77,7 @@ image = (
         "huggingface_hub",
         "pydantic>=2.7",
     )
-    .add_local_python_source("harness")
+    .add_local_python_source("harness", "workers")
 )
 app = modal.App("viral-image")
 volume = modal.Volume.from_name("viral-weights", create_if_missing=True)
@@ -82,6 +87,8 @@ volume = modal.Volume.from_name("viral-weights", create_if_missing=True)
 def download_weights(model: str) -> None:
     from huggingface_hub import hf_hub_download, snapshot_download
 
+    from harness import score
+
     cfg = MODELS[model]
     snapshot_download(cfg["repo"], revision=cfg["revision"], local_dir=f"{WEIGHTS}/{model}")
     if "lora" in cfg:
@@ -89,10 +96,19 @@ def download_weights(model: str) -> None:
         hf_hub_download(
             lora["repo"], lora["file"], revision=lora["revision"], local_dir=f"{WEIGHTS}/{model}-lora"
         )
+    use_face_models()
+    for name in score.MODELS:
+        score._model(name)
     volume.commit()
 
 
-def build_infer(model: str) -> Callable[..., Any]:
+def use_face_models() -> None:
+    from harness import score
+
+    score.MODELS_DIR = Path(FACE_MODELS)
+
+
+def build_infer(model: str) -> tuple[Callable[..., Any], Callable[[Any], str] | None]:
     import torch
 
     cfg = MODELS[model]
@@ -141,7 +157,19 @@ def build_infer(model: str) -> Callable[..., Any]:
             )
         return out.images[0]
 
-    return infer
+    def describe(photo: Any) -> str:
+        """O codificador de texto do Qwen é um modelo de visão: descreve a pessoa sem carregar mais nada."""
+        small = photo.copy()
+        small.thumbnail((768, 768))
+        ask = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": rosto.PERGUNTA}]}]
+        text = pipe.processor.apply_chat_template(ask, tokenize=False, add_generation_prompt=True)
+        inputs = pipe.processor(text=[text], images=[small], return_tensors="pt").to("cuda")
+        with torch.inference_mode():
+            out = pipe.text_encoder.generate(**inputs, max_new_tokens=160, do_sample=False)
+        answer = out[:, inputs["input_ids"].shape[1]:]
+        return rosto.frase(pipe.processor.batch_decode(answer, skip_special_tokens=True)[0])
+
+    return infer, describe if "lora" in cfg else None
 
 
 def peak_vram_gb() -> float:
@@ -158,6 +186,7 @@ def run(
     load_s: float,
     cold: bool,
     vram: Callable[[], float | None],
+    describe: Callable[[Any], str] | None = None,
 ) -> WorkerResponse:
     cfg = MODELS[model]
     timings = Timings(load_s=load_s)
@@ -177,12 +206,20 @@ def run(
             img = ImageOps.exif_transpose(Image.open(io.BytesIO(a.data))).convert("RGB")
             img.thumbnail((MAX_REF_SIDE, MAX_REF_SIDE))
             images.append(img)
+        # params["identity"]: a primeira referência é uma pessoa e o resultado precisa parecer com ela.
+        photo = images[0] if images and req.params.get("identity") else None
+        prompt, seeds = req.prompt, [req.seed]
+        if photo is not None:
+            images[0] = rosto.recorte(photo)
+            person = describe(images[0]) if describe else None
+            prompt = f"{person} {prompt}" if person else prompt
+            seeds = [req.seed * rosto.TENTATIVAS + k for k in range(rosto.TENTATIVAS)]
         timings.preprocess_s = time.perf_counter() - t0
 
         t0 = time.perf_counter()
-        result = infer(
-            req.prompt, images, req.seed, req.params.get("width", WIDTH), req.params.get("height", HEIGHT)
-        )
+        size = req.params.get("width", WIDTH), req.params.get("height", HEIGHT)
+        results = [infer(prompt, images, seed, *size) for seed in seeds]
+        result = rosto.mais_parecida(photo, results) if photo is not None else results[0]
         timings.inference_s = time.perf_counter() - t0
 
         t0 = time.perf_counter()
@@ -220,8 +257,9 @@ def run(
     image=image,
     volumes={WEIGHTS: volume},
     timeout=600,
-    scaledown_window=20,
-    max_containers=1,
+    # Ocioso custa como gerando. O mesmo cliente só volta minutos depois: esperar 20 s só somava US$ 0,014 por pedido.
+    scaledown_window=5,
+    max_containers=3,  # um por pedido em paralelo (VIRAL_WORKERS na API)
     retries=0,
 )
 class Worker:
@@ -230,7 +268,8 @@ class Worker:
     @modal.enter()
     def load(self) -> None:
         t0 = time.perf_counter()
-        self.infer = build_infer(self.model)
+        use_face_models()
+        self.infer, self.describe = build_infer(self.model)
         self.load_s = time.perf_counter() - t0
         self.served = False
 
@@ -248,5 +287,6 @@ class Worker:
             load_s=self.load_s if cold else 0.0,
             cold=cold,
             vram=peak_vram_gb,
+            describe=self.describe,
         )
         return resp.model_dump()

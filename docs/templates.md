@@ -6,7 +6,7 @@ de `_template`; a `ImageSpec` ou `VideoSpec` fica só no servidor.
 ## Cena em vídeo (o que o site vende)
 
 Uma entrada em `CLIPS`, no `api/catalog.py`: título, cena parada (com `{shirt}` onde a camisa do time entra) e
-movimento. A foto vira a cena (klein-4b), o cliente aprova e o FastWan TI2V anima. Não precisa de vídeo-base.
+movimento. A foto vira a cena (qwen-2511, a mais parecida de 3 tentativas) e o servidor já manda animar (Wan 2.2 I2V-A14B, `workers/i2v`). Não precisa de vídeo-base.
 Acrescente o mesmo id em `catalogo` (`web/app/config.js`) e gere as imagens e a demonstração:
 
     MODAL_ENVIRONMENT=viral uv run python -m experiments.cenas_times --cenas <id> --clubes flamengo santos ...

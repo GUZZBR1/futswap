@@ -66,6 +66,7 @@ class Settings:
     max_daily_jobs: int
     cookie_secure: bool
     require_credits: bool = True
+    workers: int = 1  # pedidos gerados ao mesmo tempo
     grant_key: str = ""  # segredo que o servidor do site usa para conceder créditos após o pagamento
 
 
@@ -75,6 +76,7 @@ def settings_from_env() -> Settings:
         max_daily_jobs=int(os.environ.get("VIRAL_MAX_DAILY_JOBS", "50")),
         cookie_secure=os.environ.get("VIRAL_COOKIE_SECURE", "1") != "0",
         require_credits=os.environ.get("VIRAL_REQUIRE_CREDITS", "1") != "0",
+        workers=int(os.environ.get("VIRAL_WORKERS", "3")),
         grant_key=os.environ.get("VIRAL_GRANT_KEY", ""),
     )
 
@@ -82,9 +84,10 @@ def settings_from_env() -> Settings:
 class Worker(threading.Thread):
     """Uma thread por processo: processa um pedido por vez, na ordem da fila."""
 
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: Store, max_daily: int) -> None:
         super().__init__(name="viral-worker", daemon=True)
         self.store = store
+        self.max_daily = max_daily
         self.stop_event = threading.Event()
 
     def run(self) -> None:
@@ -143,6 +146,13 @@ class Worker(threading.Thread):
             Image.open(io.BytesIO(resp.data)).verify()  # bytes que não abrem não podem virar resultado
         if job["stage"] == "preview":
             self.store.finish_preview(order_id, data=resp.data, report=report)
+            if job["auto_approve"]:
+                # recusa (cota do dia, fila cheia) deixa o pedido em preview_ready e o cliente tenta de novo
+                reason = self.store.approve(
+                    order_id, day=now()[:10], max_daily=self.max_daily, max_attempts=MAX_ATTEMPTS
+                )
+                if reason:
+                    logger.warning("pedido %s ficou na imagem: %s", order_id, reason)
             return
         if req.kind == "image":
             width, height = Image.open(io.BytesIO(resp.data)).size
@@ -160,18 +170,22 @@ class Worker(threading.Thread):
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or settings_from_env()
     store = Store(settings.data_dir)
-    worker = Worker(store)
+    workers = [Worker(store, settings.max_daily_jobs) for _ in range(settings.workers)]
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         engine.mode()  # valor inválido impede o início
         store.init()
         store.interrupt_processing(json.dumps({"error": "interrompido antes de terminar"}))
-        worker.start()
+        for worker in workers:
+            worker.start()
         try:
             yield
         finally:
-            worker.stop()
+            for worker in workers:
+                worker.stop_event.set()
+            for worker in workers:
+                worker.stop()
 
     app = FastAPI(title="Viral API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
@@ -466,6 +480,7 @@ def create_order(
             "accepted_at": t, "consent": body.consent, "club": club, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
             "created_at": t, "updated_at": t, "expires_at": later(t),
             "wallet_id": wallet_id, "stage": stage, "photo": int(experience.type != "video"),
+            "auto_approve": int(body.auto_approve),
         },
         day=t[:10],
         max_daily=settings.max_daily_jobs,

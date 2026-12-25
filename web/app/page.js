@@ -278,6 +278,12 @@ export default function Home() {
               <p>Assinatura: {oferta.creditos} vídeos por mês com o seu time. Cancele quando quiser.</p>
               <span className="btn-shine">Ver o Passe Livre</span>
             </a>
+            <a className="escolha-cartao" href="/planos?plano=pacote">
+              <small>Pacote</small>
+              <b>{reais(oferta.pacote.preco)}<i> uma vez</i></b>
+              <p>{oferta.pacote.videos} vídeos com você, sem mensalidade. Sai {reais(oferta.pacote.preco / oferta.pacote.videos)} cada.</p>
+              <span className="btn-shine-light">Quero {oferta.pacote.videos} vídeos</span>
+            </a>
             <a className="escolha-cartao" href="/planos?plano=avulso">
               <small>Lance Avulso</small>
               <b>{reais(oferta.avulso.video)}<i> o vídeo</i></b>

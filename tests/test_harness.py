@@ -124,7 +124,7 @@ def test_each_image_model_runs_on_its_own_gpu(monkeypatch):
 
     cls = MagicMock()
     monkeypatch.setattr(modal.Cls, "from_name", lambda app, name: cls)
-    run_mod.call_remote("image", {}, {})
-    cls.with_options.assert_called_with(gpu="A10")
-    run_mod.call_remote("image", {"model": "qwen-2511"}, {})
+    run_mod.call_remote("image", {}, {})  # o padrão é o Qwen, que segura melhor o rosto
     cls.with_options.assert_called_with(gpu="RTX-PRO-6000")
+    run_mod.call_remote("image", {"model": "klein-4b"}, {})
+    cls.with_options.assert_called_with(gpu="A10")

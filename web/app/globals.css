@@ -75,7 +75,7 @@
 .escolha-cartao i{font-size:14px;font-style:normal;font-weight:400;color:var(--color-ink-3);letter-spacing:0}
 .escolha-cartao p{font-size:14.5px;color:var(--color-ink-2)}
 .escolha-cartao span{margin-top:auto;align-self:stretch;text-align:center;padding:11px;border-radius:99px;font-size:14px;font-weight:500}
-@media(min-width:640px){.escolha{grid-template-columns:1fr 1fr}}
+@media(min-width:760px){.escolha{max-width:980px;grid-template-columns:1.15fr 1fr 1fr}.escolha-cartao b{font-size:38px}}
 
 /* página de planos: prévia grande de um lado, escolhas do outro */
 .planos-topo{display:flex;align-items:center;justify-content:space-between;max-width:1240px;margin:0 auto;padding:calc(16px + var(--sale-h)) 16px 14px}
@@ -88,7 +88,7 @@
 .palco-legenda{position:absolute;left:14px;bottom:14px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 14px;border-radius:16px;background:#000b;backdrop-filter:blur(8px)}
 .palco-legenda span{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--color-brand-ink)}
 .painel{min-width:0}
-.abas{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:20px;background:var(--color-card);border:1px solid var(--color-line)}
+.abas{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:20px;background:var(--color-card);border:1px solid var(--color-line)}
 .abas button{position:relative;display:flex;flex-direction:column;align-items:center;padding:10px;cursor:pointer}
 .abas i{position:absolute;inset:0;border-radius:16px;background:var(--color-hover);border:1px solid var(--color-brand)}
 .abas b,.abas small{position:relative}
@@ -281,6 +281,41 @@ span:has(>.time){gap:8px}
 @keyframes quica{from{transform:translateY(6px) rotate(-20deg)}to{transform:translateY(-14px) rotate(25deg)}}
 @media(prefers-reduced-motion:reduce){.espera-bola{animation:none}}
 .sair{margin-top:40px;font-size:12.5px;color:var(--color-ink-3);text-decoration:underline;cursor:pointer}
+/* vídeo pronto e próxima cena */
+.golaco{animation:entra .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes entra{from{opacity:0;transform:scale(.7)}}
+.confete{position:fixed;inset:0;z-index:60;overflow:hidden;pointer-events:none}
+.confete i{position:absolute;top:-20px;width:9px;height:15px;border-radius:2px;opacity:0;animation:cai 2.6s ease-in forwards}
+@keyframes cai{0%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translate(var(--x),105vh) rotate(700deg)}}
+.leva{display:flex;gap:8px;margin-top:12px}
+.leva>*{flex:1;display:grid;place-items:center;min-height:48px;border-radius:99px;font-size:15px;font-weight:600;cursor:pointer}
+.proxima{margin-top:56px}
+.estudio .proxima h2{font-size:clamp(26px,4.6vw,40px);line-height:1.1;font-weight:600;letter-spacing:-.03em;text-wrap:balance}
+.proxima>p{margin-top:8px;color:var(--color-ink-3)}
+.proxima-palco{position:relative;margin-top:22px}
+.proxima-trilho{--c:min(58vw,230px);position:relative;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;width:100vw;margin-left:calc(50% - 50vw);padding:10px calc(50vw - var(--c)/2)}
+.proxima-trilho::-webkit-scrollbar{display:none}
+.proxima-carta{position:relative;flex:none;width:var(--c);aspect-ratio:9/16;overflow:hidden;border-radius:24px;border:2px solid var(--color-line);background:var(--color-card);scroll-snap-align:center;scale:.88;opacity:.5;transition:scale .35s,opacity .35s,border-color .35s,box-shadow .35s;text-align:left;cursor:pointer}
+.proxima-carta[data-meio="true"]{scale:1;opacity:1;border-color:var(--color-brand);box-shadow:0 24px 70px -20px #16ad6699}
+.proxima-carta .aproxima{animation:aproxima 4s ease-out both}
+@keyframes aproxima{to{transform:scale(1.12)}}
+.proxima-carta small{display:block;font-weight:400;font-size:11.5px;opacity:.7}
+.seta{position:absolute;top:50%;z-index:3;display:none;place-items:center;width:48px;height:48px;margin-top:-24px;border-radius:50%;background:#000c;border:1px solid var(--color-line-2);color:#fff;font-size:26px;line-height:1;cursor:pointer}
+.seta:first-child{left:0}.seta:last-child{right:0}
+@media(min-width:768px){.seta{display:grid}}
+.proxima .grande{max-width:420px;margin:20px auto 0}
+.ofertas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:560px;margin:26px auto 0}
+.ofertas button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:20px 6px 12px;border-radius:18px;border:2px solid var(--color-line-2);background:var(--color-card);cursor:pointer;transition:border-color .2s,background .2s}
+.ofertas button[aria-checked="true"]{border-color:var(--color-brand);background:var(--color-brand-soft)}
+.ofertas i{position:absolute;top:-10px;padding:3px 8px;border-radius:99px;background:var(--color-brand);color:#04130b;font-size:11px;font-style:normal;font-weight:600;white-space:nowrap}
+.ofertas span{font-size:13.5px}
+.ofertas b{font-size:20px;letter-spacing:-.02em}
+.ofertas em{font-size:12px;font-style:normal;font-weight:400}
+.ofertas small{font-size:11.5px;line-height:1.3;color:var(--color-ink-3)}
+.seus{display:flex;justify-content:safe center;gap:10px;overflow-x:auto;scrollbar-width:none}
+.seus button{flex:none;width:96px;font-size:12px;line-height:1.25;color:var(--color-ink-2);cursor:pointer}
+.seus img{width:100%;aspect-ratio:9/16;margin-bottom:6px;border-radius:14px;border:1px solid var(--color-line-2);object-fit:cover}
+@media(prefers-reduced-motion:reduce){.confete{display:none}.golaco,.proxima-carta .aproxima{animation:none}}
 .filtros{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:28px 0 18px}
 .filtros button{padding:8px 16px;border-radius:99px;border:1px solid var(--color-line-2);font-size:13.5px;color:var(--color-ink-2);cursor:pointer;transition:background .2s,color .2s}
 .filtros select{padding:8px 16px;border-radius:99px;border:1px solid var(--color-line-2);font-size:13.5px;color:var(--color-ink-2);background:var(--color-card);cursor:pointer}

@@ -166,3 +166,26 @@ def test_interrupted_or_deleted_preview_returns_the_allowance(client, monkeypatc
     client.app.state.store.interrupt_processing("reinício")  # o que a API faz ao subir de novo
     assert balance(client, wallet) == (5, 15)
     gate.set()
+
+
+def test_server_animates_without_the_browser(client, requests_seen):
+    wallet = grant(client)
+    headers = {"X-Wallet-Token": wallet}
+    body = {**order_body(send_upload(client, headers=headers), slug=VIDEO), "autoApprove": True}
+    r = client.post("/v1/orders", json=body, headers={**headers, "Idempotency-Key": KEY.format(1)})
+    created = r.json()
+    done = wait_status(client, created["order"]["id"], created["accessToken"], {"ready", "failed"})
+    assert done["status"] == "ready"
+    assert [req.kind for req in requests_seen] == ["image", "video"]
+    assert balance(client, wallet) == (4, 14)
+
+
+def test_orders_run_in_parallel(tmp_path, monkeypatch):
+    """Os três precisam estar na geração ao mesmo tempo para qualquer um terminar."""
+    together, real = threading.Barrier(3, timeout=5), engine.generate
+    monkeypatch.setattr(engine, "generate", lambda req: (together.wait(), real(req))[1])
+    settings = Settings(tmp_path / "api", max_daily_jobs=50, cookie_secure=False, grant_key=GRANT, workers=3)
+    with TestClient(create_app(settings)) as c:
+        made = [order(c, grant(c, purchase=f"cs_test_{n}"), n, slug="gol-no-estadio").json() for n in range(3)]
+        for m in made:
+            assert wait_status(c, m["order"]["id"], m["accessToken"], {"ready", "failed"})["status"] == "ready"

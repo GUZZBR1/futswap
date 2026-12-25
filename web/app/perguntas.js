@@ -3,7 +3,7 @@ import { DadosEstruturados } from "./seo";
 
 const lista = [
   ["Como criar um vídeo no estádio com IA?", "Envie uma foto sua de rosto visível, escolha a cena e gere o vídeo. O vídeo é gerado por inteligência artificial."],
-  ["Quanto custa?", `Um vídeo com você custa ${reais(oferta.avulso.video)}. O Passe Livre custa ${reais(oferta.mensal)} por mês e dá ${oferta.creditos} vídeos. `],
+  ["Quanto custa?", `Um vídeo com você custa ${reais(oferta.avulso.video)} e o pacote de ${oferta.pacote.videos}, ${reais(oferta.pacote.preco)}. O Passe Livre custa ${reais(oferta.mensal)} por mês e dá ${oferta.creditos} vídeos. `],
   ["Preciso assinar?", "Não. Dá para pagar só uma cena, sem mensalidade."],
   ["Como cancelo a assinatura?", "No estúdio, em Gerenciar ou cancelar assinatura. O acesso continua até o fim do mês pago."],
   ["Posso usar em outro aparelho?", "Sim. No estúdio, copie o seu link de acesso e abra no outro aparelho. Não compartilhe o link: quem o tiver usa suas compras."],

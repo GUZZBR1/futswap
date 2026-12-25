@@ -25,7 +25,9 @@ async function semEntrega(itens) {
 
 export async function POST(request) {
   const corpo = await request.json().catch(() => ({}));
-  const itens = Array.isArray(corpo?.itens) ? [...new Set(corpo.itens)] : null; // null = assinatura do Passe Livre
+  const itens = Array.isArray(corpo?.itens) ? [...new Set(corpo.itens)] : null;
+  const pacote = !itens && corpo?.pacote === true; // sem itens e sem pacote = assinatura do Passe Livre
+  const assinatura = !itens && !pacote;
   // reações prontas saíram de venda: quem já comprou continua valendo pelo webhook
   if (corpo?.linha === "reacoes" || itens?.some(ehClipe)) return Response.json({ erro: "As reações não estão mais à venda." }, { status: 410 });
   // um time por cena e formato: repetido não entra
@@ -33,7 +35,7 @@ export async function POST(request) {
   if (itens && !(itens.length && itens.every(itemValido) && semRepetir)) return Response.json({ erro: "Cena inválida." }, { status: 400 });
   const time = itens ? null : clubes.find(([v]) => v === corpo?.time)?.[0]; // o Passe Livre é de um time só
   if (!itens && !time) return Response.json({ erro: "Escolha o seu time." }, { status: 400 });
-  const creditos = itens ? itens.length : oferta.creditos;
+  const creditos = itens ? itens.length : pacote ? oferta.pacote.videos : oferta.creditos;
   // cada campo de metadata aceita até 500 caracteres: os itens vão em blocos de 10
   const metadata = { creditos, linha: "cenas", ...(itens ? Object.fromEntries(Array.from({ length: Math.ceil(itens.length / 10) }, (_, k) => [`itens${k}`, itens.slice(k * 10, k * 10 + 10).join(",")])) : { time }) };
   if (podeSimular) {
@@ -50,18 +52,18 @@ export async function POST(request) {
     // O preço sai do servidor: nada vindo do navegador entra na cobrança.
     const cobra = (valor, nome, quantity, mais) => ({ quantity, price_data: { currency: "brl", unit_amount: Math.round(valor * 100), ...(mais && produtoPasse ? { product: produtoPasse } : { product_data: { name: `FutSwap, ${nome}` } }), ...mais } });
     const sessao = await stripe.checkout.sessions.create({
-      mode: itens ? "payment" : "subscription",
+      mode: assinatura ? "subscription" : "payment",
       ui_mode: "embedded_page",
       redirect_on_completion: "if_required",
       return_url: `${origem}/planos?session_id={CHECKOUT_SESSION_ID}`,
       locale: "pt-BR",
       integration_identifier: "futswap_landing_qkzmvtra",
-      line_items: [itens ? cobra(oferta.avulso.video, "vídeo avulso", itens.length) : cobra(oferta.mensal, "Passe Livre mensal", 1, { recurring: { interval: "month" } })],
+      line_items: [itens ? cobra(oferta.avulso.video, "vídeo avulso", itens.length) : pacote ? cobra(oferta.pacote.preco, `pacote de ${oferta.pacote.videos} vídeos`, 1) : cobra(oferta.mensal, "Passe Livre mensal", 1, { recurring: { interval: "month" } })],
       metadata,
       // a renovação e o cancelamento chegam pela assinatura, não pela sessão
-      ...(!itens && { subscription_data: { metadata } }),
+      ...(assinatura && { subscription_data: { metadata } }),
       // no cartão a fatura mostra o prefixo da conta e depois este nome: SPYGLASS* FUTSWAP
-      ...(itens && { payment_intent_data: { statement_descriptor_suffix: "FUTSWAP" } }),
+      ...(!assinatura && { payment_intent_data: { statement_descriptor_suffix: "FUTSWAP" } }),
     });
     return Response.json({ clientSecret: sessao.client_secret, id: sessao.id });
   } catch (e) {

@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS orders (
     preview_report TEXT,
     photo INTEGER NOT NULL DEFAULT 0,
     consent TEXT,
-    club TEXT
+    club TEXT,
+    auto_approve INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,6 +93,7 @@ ADDED_COLUMNS = {
         "wallet_id": "TEXT", "charged": "INTEGER NOT NULL DEFAULT 0",
         "stage": "TEXT NOT NULL DEFAULT 'final'", "preview_path": "TEXT", "preview_report": "TEXT",
         "photo": "INTEGER NOT NULL DEFAULT 0", "consent": "TEXT", "club": "TEXT",
+        "auto_approve": "INTEGER NOT NULL DEFAULT 0",
     },
     "uploads": {"wallet_id": "TEXT"},
     "jobs": {"stage": "TEXT NOT NULL DEFAULT 'final'"},
@@ -434,6 +436,13 @@ class Store:
     def expire_due(self) -> None:
         """Expira pedidos e uploads vencidos e apaga os arquivos."""
         t = now()
+        with self.read() as db:  # quase sempre não há nada vencido: não trava a escrita à toa
+            if not db.execute(
+                "SELECT EXISTS (SELECT 1 FROM orders WHERE status IN ('queued', 'preview_ready', 'ready', 'failed') "
+                "AND expires_at <= ?) OR EXISTS (SELECT 1 FROM uploads WHERE expires_at <= ? AND order_id IS NULL)",
+                (t, t),
+            ).fetchone()[0]:
+                return
         paths: list[str | None] = []
         with self.tx() as db:
             rows = db.execute(
@@ -473,9 +482,12 @@ class Store:
     # Trabalho
 
     def claim_next(self) -> dict[str, Any] | None:
+        with self.read() as db:
+            if db.execute("SELECT 1 FROM orders WHERE status = 'queued' LIMIT 1").fetchone() is None:
+                return None
         with self.tx() as db:
             row = db.execute(
-                "SELECT o.id, o.experience_slug, o.inputs_text, o.club, o.stage, o.preview_path, u.path AS photo_path, "
+                "SELECT o.id, o.experience_slug, o.inputs_text, o.club, o.stage, o.preview_path, o.auto_approve, u.path AS photo_path, "
                 "u.mime AS photo_mime, "
                 "(SELECT COUNT(*) FROM jobs j WHERE j.order_id = o.id AND j.stage = o.stage) AS attempts "
                 "FROM orders o JOIN uploads u ON u.id = o.upload_id "

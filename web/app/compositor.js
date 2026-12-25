@@ -1,34 +1,43 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { api, arquivo, gerenciaAssinatura, recuperaCompra, saldoTotal } from "./api-cliente";
-import { clubes, miniatura } from "./config";
+import Compra from "./compra";
+import { catalogo, clubes, miniatura, oferta } from "./config";
+import { Confete, ProximaCena } from "./depois";
 import { CopiaLink } from "./acesso";
 
 const TERMOS = "2026-12-23";
 const PEDIDO = "futswap-pedido"; // pedido em andamento, para sobreviver a um recarregamento
+const VIDEOS = "futswap-videos"; // pedidos deste navegador, para rever enquanto a API os guarda
+const UM_DIA = 24 * 60 * 60 * 1000; // a API apaga o vídeo e a foto depois disso
 const TIME = "futswap-time"; // último time escolhido neste navegador
 const ideias = ["Estádio lotado à noite", "Chuva no gramado", "Comemorando muito"];
 const esperando = ["queued", "processing"];
+
+const leVideos = () => { try { return JSON.parse(localStorage.getItem(VIDEOS) || "[]").filter((v) => Date.now() - v.criado < UM_DIA); } catch { return []; } };
+const gravaVideos = (lista) => { localStorage.setItem(VIDEOS, JSON.stringify(lista)); return lista; };
+const cenaDe = (slug) => slug.replace(/^video-/, "");
+const nomeDaCena = (slug) => catalogo.find((c) => c.id === cenaDe(slug))?.nome || "Vídeo";
 
 const semAssinatura = () => () => {};
 const temVoz = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
 // Espera do vídeo: a cena escolhida ao fundo e uma barra estimada pelo tempo desde o pedido (nunca chega a 100%).
-function Carregando({ cena, desde, animando }) {
+function Carregando({ cena, desde }) {
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setAgora(Date.now()), 500); return () => clearInterval(id); }, []);
   const segundos = desde ? Math.max(0, (agora - Date.parse(desde)) / 1000) : 0;
-  const parte = Math.round(95 * (1 - Math.exp(-segundos / 90)));
+  const parte = Math.round(95 * (1 - Math.exp(-segundos / 120)));
   return (
     <div className="espera" role="status">
       {cena && <img src={cena} alt="" />}
       <div className="espera-meio">
         <i className="espera-bola" aria-hidden="true">⚽</i>
-        <b>{animando ? "Gravando o seu vídeo" : "Montando a sua cena"}</b>
+        <b>{segundos > 70 ? "Gravando o seu vídeo" : "Montando a sua cena"}</b>
         <span className="espera-barra" aria-hidden="true"><i style={{ width: `${Math.max(6, parte)}%` }} /></span>
-        <small>Pode levar alguns minutos. Deixe esta tela aberta.</small>
+        <small>Pode levar alguns minutos. Se sair, o vídeo continua sendo feito e aparece aqui.</small>
       </div>
     </div>
   );
@@ -44,7 +53,8 @@ export default function Compositor({ onSair }) {
   const [pedido, setPedido] = useState(null); // { id, token }
   const [estado, setEstado] = useState(null); // pedido como a API devolve
   const [midia, setMidia] = useState(null); // { url, video }
-  const [animando, setAnimando] = useState(false); // a imagem ficou pronta e o vídeo está sendo feito
+  const [videos, setVideos] = useState([]); // { id, token, slug, time, criado }
+  const [compra, setCompra] = useState(null); // { itens | pacote, time, cena }: pagamento aberto por cima do estúdio
   const [saldo, setSaldo] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
@@ -62,6 +72,7 @@ export default function Compositor({ onSair }) {
       if (clubes.some(([v]) => v === guardado)) setTime(guardado);
       atualizaSaldo();
       api("/experiences").then((r) => r.json()).then((l) => setCenas(l.filter((c) => c.availability === "available" && c.slug.startsWith("video-")))).catch((e) => setErro(e.message));
+      setVideos(gravaVideos(leVideos()));
       const salvo = localStorage.getItem(PEDIDO);
       if (salvo) setPedido(JSON.parse(salvo));
     })();
@@ -76,23 +87,16 @@ export default function Compositor({ onSair }) {
   useEffect(() => {
     if (!pedido || !rodando) return;
     let vivo = true;
-    let conferindo = false; // uma consulta por vez, para não mandar animar duas vezes
+    let conferindo = false; // uma consulta por vez
+    let parado = 0; // consultas seguidas com a imagem pronta e nada animando
     const confere = async () => {
       if (conferindo) return;
       conferindo = true;
       try {
-        let o = await (await api(`/orders/${pedido.id}`, { token: pedido.token })).json();
+        const o = await (await api(`/orders/${pedido.id}`, { token: pedido.token })).json();
         if (!vivo) return;
-        // a imagem é etapa interna: assim que fica pronta, já manda animar
-        if (o.status === "preview_ready") {
-          setAnimando(true);
-          try {
-            o = await (await api(`/orders/${pedido.id}/approve`, { method: "POST", token: pedido.token })).json();
-          } catch (e) {
-            if (vivo) setErro(e.message); // fica o botão para tentar de novo
-          }
-          if (!vivo) return;
-        }
+        // o servidor anima sozinho; parado aqui, a fila ou a cota recusou e fica o botão para tentar de novo
+        if (o.status === "preview_ready" && ++parado < 3) return;
         if (!esperando.includes(o.status)) {
           const caminho = o.result?.media.url;
           if (caminho) {
@@ -100,7 +104,7 @@ export default function Compositor({ onSair }) {
             if (vivo) setMidia({ url, video: !!o.result?.media.mime.startsWith("video/") });
           }
           atualizaSaldo();
-          if (["deleted", "expired"].includes(o.status)) descarta();
+          if (["deleted", "expired"].includes(o.status)) { esquece(pedido.id); outro(); }
         }
         if (vivo) setEstado(o);
       } catch (e) {
@@ -110,17 +114,25 @@ export default function Compositor({ onSair }) {
       }
     };
     confere(); // resultado já pronto abre na hora
-    const id = setInterval(confere, 1500);
+    const id = setInterval(confere, 2500);
     return () => { vivo = false; clearInterval(id); };
   }, [pedido, rodando, atualizaSaldo]);
 
-  function descarta() {
+  // volta à escolha da cena; o vídeo continua em "Seus vídeos" e a foto continua pronta para usar
+  function outro() {
     localStorage.removeItem(PEDIDO);
     setPedido(null);
     setEstado(null);
     setMidia(null);
-    setFoto(null);
-    setAnimando(false);
+  }
+  const esquece = (id) => setVideos(gravaVideos(leVideos().filter((v) => v.id !== id)));
+  function abre(v) {
+    localStorage.setItem(PEDIDO, JSON.stringify({ id: v.id, token: v.token }));
+    setErro("");
+    setMidia(null);
+    setEstado(null);
+    setPedido({ id: v.id, token: v.token });
+    scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function executa(acao) {
@@ -136,22 +148,38 @@ export default function Compositor({ onSair }) {
   }
 
   const falta = !foto ? "Envie a sua foto no botão ＋." : "";
-  const criar = () => (falta ? setAvisa(true) : executa(async () => {
-    await saldoTotal(atual.type === "video"); // escolhe a carteira certa
+  const criar = (slug = atual.slug, detalhes = texto.trim()) => (falta ? setAvisa(true) : executa(async () => {
+    await saldoTotal(true); // escolhe a carteira certa
     const corpo = new FormData();
     corpo.append("file", foto.arquivo);
     const { uploadId } = await (await api("/uploads", { method: "POST", body: corpo })).json();
     const r = await api("/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({ experienceSlug: atual.slug, inputs: { club: time, ...(texto.trim() && { text: texto.trim() }) }, uploadId, acceptedTermsVersion: TERMOS, consent: "photo_is_mine_adult" }),
+      body: JSON.stringify({ experienceSlug: slug, inputs: { club: time, ...(detalhes && { text: detalhes }) }, uploadId, autoApprove: true, acceptedTermsVersion: TERMOS, consent: "photo_is_mine_adult" }),
     });
     const { order, accessToken } = await r.json();
     const novo = { id: order.id, token: accessToken };
     localStorage.setItem(PEDIDO, JSON.stringify(novo));
+    setVideos(gravaVideos([{ ...novo, slug, time, criado: Date.now() }, ...leVideos()]));
+    setMidia(null);
     setEstado(order);
     setPedido(novo);
+    scrollTo({ top: 0, behavior: "smooth" });
   }));
+
+  // próxima cena depois de um vídeo: com a foto ainda aqui, já começa; sem ela, volta ao estúdio com a cena marcada
+  function proxima(cena) {
+    setEscolha(`video-${cena}`);
+    setTexto("");
+    if (foto) return criar(`video-${cena}`, "");
+    outro();
+    setAvisa(true);
+  }
+  const fechaCompra = useCallback(() => setCompra(null), []);
+  const pagou = () => { setCompra(null); atualizaSaldo(); proxima(compra.cena); };
+  const compraCena = (opcao, cena) => setCompra({ cena, time, ...(opcao === "avulso" ? { itens: [`${cena}:${time}:video`] } : { pacote: opcao === "pacote" }) });
+
 
   // animar (se o envio automático falhou) ou tentar de novo
   const age = (acao) => executa(async () => {
@@ -162,8 +190,15 @@ export default function Compositor({ onSair }) {
 
   const apagar = () => executa(async () => {
     await api(`/orders/${pedido.id}`, { method: "DELETE", token: pedido.token });
-    descarta();
+    esquece(pedido.id);
+    outro();
   });
+
+  async function compartilha() {
+    const arq = new File([await (await fetch(midia.url)).blob()], "futswap.mp4", { type: "video/mp4" });
+    if (navigator.canShare?.({ files: [arq] })) await navigator.share({ files: [arq] }).catch(() => {});
+    else setErro("Este navegador não compartilha vídeo. Use Baixar.");
+  }
 
   function ditar() {
     if (ouvindo) return mic.current?.stop();
@@ -181,6 +216,8 @@ export default function Compositor({ onSair }) {
   }
 
   const status = estado?.status;
+  const pronto = status === "ready" && midia;
+  const outros = videos.filter((v) => v.id !== pedido?.id);
 
   return (
     <motion.section className="estudio" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
@@ -197,7 +234,7 @@ export default function Compositor({ onSair }) {
                 <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
               </label>
               {voz && <button className={`redondo ${ouvindo ? "ativo" : ""}`} onClick={ditar} aria-pressed={ouvindo} aria-label="Falar">🎤</button>}
-              <button className="btn-shine gerar" disabled={!atual || ocupado} onClick={criar}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Gerar vídeo" : "Criar"}</button>
+              <button className="btn-shine gerar" disabled={!atual || ocupado} onClick={() => criar()}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Gerar vídeo" : "Criar"}</button>
             </div>
           </div>
           {avisa && falta && <p className="erro" role="alert">{falta}</p>}
@@ -222,27 +259,53 @@ export default function Compositor({ onSair }) {
         </>
       )}
 
+      {pronto && <><Confete /><h1 className="golaco">Golaço!<span>O seu vídeo está pronto.</span></h1></>}
       {pedido && (
         <div className="resultado cromo" aria-live="polite">
           {midia && (midia.video ? <video src={midia.url} controls autoPlay loop muted playsInline /> : <img src={midia.url} alt="Resultado" />)}
-          {(rodando || (status === "ready" && !midia)) && <Carregando cena={atual || estado ? miniatura(`/cenas/${time}/${(estado?.experienceSlug || atual.slug).slice(6)}.jpg`) : null} desde={estado?.createdAt} animando={animando} />}
+          {(rodando || (status === "ready" && !midia)) && <Carregando cena={atual || estado ? miniatura(`/cenas/${time}/${(estado?.experienceSlug || atual.slug).slice(6)}.jpg`) : null} desde={estado?.createdAt} />}
           {status === "preview_ready" && <button className="btn-shine grande" disabled={ocupado} onClick={() => age("approve")}>Gerar o vídeo</button>}
-          {status === "ready" && midia && <p><a href={midia.url} download={midia.video ? "futswap.mp4" : "futswap.png"}>Baixar</a> · gerado por IA</p>}
+          {pronto && (
+            <>
+              <div className="leva">
+                <a className="btn-shine" href={midia.url} download={midia.video ? "futswap.mp4" : "futswap.png"}>Baixar</a>
+                {midia.video && <button type="button" className="btn-shine-light" onClick={compartilha}>Compartilhar</button>}
+              </div>
+              <p>Gerado por IA. Fica guardado por 24 horas: baixe o seu.</p>
+            </>
+          )}
           {status === "failed" && (
             <>
               <p>Não deu certo desta vez. Seu crédito não foi gasto.</p>
               {estado.failure?.canRetry && <button className="btn-shine grande" disabled={ocupado} onClick={() => age("retry")}>Tentar de novo</button>}
             </>
           )}
-          {!rodando && <button className="sair" disabled={ocupado} onClick={apagar}>Apagar e começar outra</button>}
+          {!rodando && !pronto && <button className="sair" disabled={ocupado} onClick={outro}>Começar outra</button>}
         </div>
       )}
+      {pronto && saldo && <ProximaCena key={pedido.id} feita={cenaDe(estado.experienceSlug)} time={time} creditos={saldo.credits} temFoto={!!foto} ocupado={ocupado} aoGerar={proxima} aoComprar={compraCena} />}
+
+      {outros.length > 0 && (
+        <>
+          <p className="rotulo">Seus vídeos de hoje</p>
+          <div className="seus">
+            {outros.map((v) => (
+              <button key={v.id} type="button" onClick={() => abre(v)}>
+                <img src={miniatura(`/cenas/${v.time}/${cenaDe(v.slug)}.jpg`)} alt="" />
+                <span>{nomeDaCena(v.slug)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {pronto && <button className="sair" disabled={ocupado} onClick={apagar}>Apagar este vídeo</button>}
 
       {erro && <p className="erro" role="alert">{erro}</p>}
 
       {saldo?.assinatura && <button className="sair" disabled={ocupado} onClick={() => executa(() => gerenciaAssinatura(saldo.assinatura))}>Gerenciar ou cancelar assinatura</button>}
 
       <CopiaLink />
+      <AnimatePresence>{compra && <Compra preco={oferta.mensal} itens={compra.itens} pacote={compra.pacote} time={compra.time} onFechar={fechaCompra} onLiberado={pagou} />}</AnimatePresence>
 
       {process.env.NODE_ENV !== "production" && <button className="sair" onClick={onSair}>Sair do estúdio (só aparece em teste)</button>}
     </motion.section>

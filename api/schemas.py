@@ -71,6 +71,7 @@ class OrderIn(CamelModel):
     upload_id: str
     accepted_terms_version: str
     consent: Literal["photo_is_mine_adult"]  # a caixa marcada no estúdio: foto própria, maior de 18
+    auto_approve: bool = False  # o servidor anima a imagem assim que ela fica pronta, sem esperar o navegador
 
 
 class WalletIn(CamelModel):
