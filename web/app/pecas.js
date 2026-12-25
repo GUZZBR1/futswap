@@ -254,12 +254,13 @@ function Depoimentos({ fotos }) {
 
 
 // cabeçalho fixo: no computador as duas páginas ficam à vista; no celular abrem ao tocar no símbolo
-function Topo({ liberado, acao, planos }) {
+// casa: para onde o logo leva; na inicial ele só sobe a página
+function Topo({ casa = "#", acao, destino }) {
   return (
     <header className="topo">
       <motion.div initial={{ y: -80 }} animate={{ y: 0 }} className="topo-barra glass">
-        <a href="#"><Logo /></a>
-        <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href={planos}>{liberado ? "Comprar mais" : acao}</a>
+        <a href={casa} aria-label="FutSwap, página inicial"><Logo /></a>
+        <a className="btn-shine rounded-full px-4 py-2.5 text-[13.5px] font-medium whitespace-nowrap" href={destino}>{acao}</a>
       </motion.div>
     </header>
   );

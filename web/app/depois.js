@@ -1,20 +1,9 @@
 "use client";
-/* eslint-disable @next/next/no-img-element */
 // O que aparece quando o vídeo fica pronto: comemoração e as próximas cenas, com a mesma foto e o mesmo time.
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { catalogo, miniatura, oferta, reais } from "./config";
-
-const cores = ["#16ad66", "#f5d90a", "#ffffff", "#3b9eff"];
-export function Confete() {
-  return (
-    <span className="confete" aria-hidden="true">
-      {Array.from({ length: 36 }, (_, i) => (
-        <i key={i} style={{ left: `${(i * 37) % 100}%`, background: cores[i % 4], "--x": `${((i * 53) % 160) - 80}px`, animationDelay: `${(i % 9) * 0.09}s`, animationDuration: `${2.2 + (i % 5) * 0.3}s` }} />
-      ))}
-    </span>
-  );
-}
+import { useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { catalogo, oferta, reais } from "./config";
+import Roleta from "./roleta";
 
 // clube que aparece em cada vídeo de public/videos: torcedor não vê a camisa do rival, vê a foto da cena com a sua
 const clubeDaDemo = {
@@ -35,62 +24,39 @@ const opcoes = [
 // feita: cena que a pessoa acabou de ver; aoGerar(cena) usa um crédito; aoComprar(opcao, cena) abre o pagamento
 export function ProximaCena({ feita, time, creditos, temFoto, ocupado, aoGerar, aoComprar }) {
   const lista = catalogo.filter((c) => c.id !== feita);
-  const trilho = useRef(null);
+  const roleta = useRef(null);
   const [i, setI] = useState(0);
+  const [solta, setSolta] = useState(!useReducedMotion()); // girando sozinha até a pessoa mexer
   const [opcao, setOpcao] = useState("pacote");
-  const mexeu = useRef(false);
   const cena = lista[i];
-
-  const vai = (k) => {
-    const el = trilho.current;
-    const alvo = el?.children[(k + lista.length) % lista.length];
-    if (alvo) el.scrollTo({ left: alvo.offsetLeft - (el.clientWidth - alvo.offsetWidth) / 2, behavior: "smooth" });
-  };
-
-  // passa sozinho até a pessoa encostar; quem pediu menos movimento não vê isso
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => { if (!mexeu.current && !document.hidden) vai(i + 1); }, 3800);
-    return () => clearInterval(t);
-  });
-
-  const rolou = (e) => {
-    const el = e.currentTarget;
-    const meio = el.scrollLeft + el.clientWidth / 2;
-    const perto = [...el.children].reduce((m, c, k) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - meio); return d < m[0] ? [d, k] : m; }, [Infinity, 0])[1];
-    if (perto !== i) setI(perto);
-  };
-  const toca = () => { mexeu.current = true; };
+  const para = () => setSolta(false);
+  const anda = (n) => { para(); roleta.current.vai(n); };
   const escolhida = opcoes.find((o) => o.id === opcao);
 
   return (
-    <motion.section className="proxima" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.9 }}>
+    <motion.section className="proxima" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }}>
       <h2>E agora, qual é o próximo lance?</h2>
       <p>{temFoto ? "A sua foto já está aqui. É só escolher a cena." : "Escolha a cena e viva outra."}</p>
       <div className="proxima-palco">
-        <button type="button" className="seta" aria-label="Cena anterior" onClick={() => { toca(); vai(i - 1); }}>‹</button>
-        <div ref={trilho} className="proxima-trilho" onScroll={rolou} onPointerDown={toca} onWheel={toca}>
-          {lista.map((c, k) => (
-            <button key={c.id} type="button" className="proxima-carta" data-meio={k === i} aria-pressed={k === i} aria-label={c.nome} onClick={() => { toca(); vai(k); }}>
-              <img className={`foto ${k === i ? "aproxima" : ""}`} src={miniatura(`/cenas/${time}/${c.id}.jpg`)} alt="" loading="lazy" decoding="async" />
-              {k === i && temDemo(c.id, time) && <motion.video className="foto" src={`/videos/${c.id}.mp4`} muted loop autoPlay playsInline preload="none" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9, duration: 0.5 }} />}
-              <span className="rodape-card">{c.nome}<small>demonstração</small></span>
-            </button>
-          ))}
-        </div>
-        <button type="button" className="seta" aria-label="Próxima cena" onClick={() => { toca(); vai(i + 1); }}>›</button>
+        <Roleta controle={roleta} cenas={lista} time={time} frente={i} solta={solta} aoMudar={setI} aoParar={para} temDemo={(c) => temDemo(c, time)} />
+      </div>
+      <div className="proxima-comandos">
+        <button type="button" aria-label="Cena anterior" onClick={() => anda(-1)}>‹</button>
+        <button type="button" className="sorteia" onClick={() => { para(); roleta.current.sorteia(); }}>🎲 Sortear a cena</button>
+        <button type="button" aria-label="Próxima cena" onClick={() => anda(1)}>›</button>
       </div>
 
+      {/* com a roda girando, o botão primeiro para nela: ninguém paga por uma cena que passou */}
       {creditos > 0 ? (
         <>
-          <button type="button" className="btn-shine grande" disabled={ocupado} onClick={() => aoGerar(cena.id)}>{ocupado ? "Enviando…" : `Gerar: ${cena.nome}`}</button>
+          <button type="button" className="btn-shine grande" disabled={ocupado} onClick={() => { if (solta) { para(); roleta.current.para(); } else aoGerar(cena.id); }}>{ocupado ? "Enviando…" : solta ? "Quero esta cena" : `Gerar: ${cena.nome}`}</button>
           <p className="ajuda">Usa 1 dos seus {creditos} {creditos === 1 ? "crédito" : "créditos"}.</p>
         </>
       ) : (
         <>
           <div className="ofertas" role="radiogroup" aria-label="Como você quer continuar">
             {opcoes.map((o) => (
-              <button key={o.id} type="button" role="radio" aria-checked={opcao === o.id} onClick={() => { toca(); setOpcao(o.id); }}>
+              <button key={o.id} type="button" role="radio" aria-checked={opcao === o.id} onClick={() => setOpcao(o.id)}>
                 {o.selo && <i>{o.selo}</i>}
                 <span>{o.nome}</span>
                 <b>{reais(o.preco)}{o.id === "passe" && <em>/mês</em>}</b>
@@ -98,10 +64,10 @@ export function ProximaCena({ feita, time, creditos, temFoto, ocupado, aoGerar, 
               </button>
             ))}
           </div>
-          <button type="button" className="btn-shine grande" onClick={() => { toca(); aoComprar(opcao, cena.id); }}>
+          <button type="button" className="btn-shine grande" onClick={() => { if (solta) { para(); roleta.current.para(); } else aoComprar(opcao, cena.id); }}>
             <AnimatePresence mode="wait" initial={false}>
-              <motion.span key={cena.id + opcao} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
-                {cena.nome} · {reais(escolhida.preco)}
+              <motion.span key={solta ? "solta" : cena.id + opcao} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                {solta ? "Quero esta cena" : `${cena.nome} · ${reais(escolhida.preco)}`}
               </motion.span>
             </AnimatePresence>
           </button>

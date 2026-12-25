@@ -8,7 +8,8 @@
 - `npm test`: contas de créditos, webhook e checkout, com Stripe e API simulados.
 - `app/page.js`: textos e seções.
 - `app/compra.js`: compra sem sair da página. Sem `.env.local` (veja `.env.example`) ela é simulada.
-- `app/compositor.js`: estúdio liberado depois da compra. Envia a foto à API e mostra o vídeo pronto; `app/depois.js` oferece a próxima cena.
+- `app/estudio`: a área de quem comprou (`/estudio`). `app/roleta.js` é a roda 3D e `app/festa.js` a comemoração.
+- `app/compositor.js`: o estúdio em si. Envia a foto à API e mostra o vídeo pronto; `app/depois.js` oferece a próxima cena.
 - `app/reacoes/`: página de reações prontas, igual à principal, com planos próprios em `/reacoes/planos`. `app/pecas.js` tem o que as duas usam.
 - `app/galeria.js`: os 24 templates de reação e o que este navegador já comprou; o vídeo toca ao passar o mouse.
   `app/templates.json` é gerado por `python -m harness.library export`; os clipes, pelas outras etapas do mesmo comando.

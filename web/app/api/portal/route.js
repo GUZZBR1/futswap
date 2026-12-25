@@ -20,7 +20,7 @@ export async function POST(request) {
         invoice_history: { enabled: true },
       },
     });
-    const sessao = await stripe.billingPortal.sessions.create({ customer, configuration, return_url: process.env.SITE_URL || new URL(request.url).origin });
+    const sessao = await stripe.billingPortal.sessions.create({ customer, configuration, return_url: `${process.env.SITE_URL || new URL(request.url).origin}/estudio` });
     return Response.json({ url: sessao.url });
   } catch (e) {
     console.error("portal:", e.message);

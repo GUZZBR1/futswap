@@ -5,6 +5,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { beneficios, catalogo, clubes, exemploDe, imagemDe, miniatura, oferta, somaDe, reais } from "../config";
+import { liberaAcesso } from "../api-cliente";
 import Compra from "../compra";
 import Logo from "../logo";
 
@@ -97,7 +98,7 @@ export default function Planos() {
   const comprar = () => { localStorage.setItem("futswap-time", time); setCompra(avulso ? { itens } : { time, pacote }); };
   const fechar = useCallback(() => setCompra(null), []);
   // o Next guarda esta página ao sair: sem limpar, o pagamento reabriria na volta
-  const liberar = useCallback(() => { localStorage.setItem("futswap-acesso", "1"); setCompra(null); setMarcadas([]); setEtapa(1); router.push("/"); }, [router]);
+  const liberar = useCallback(() => { liberaAcesso(); setCompra(null); setMarcadas([]); setEtapa(1); router.push("/estudio"); }, [router]);
 
   const listaTimes = (
     <div className="times" role="radiogroup" aria-label="Time">

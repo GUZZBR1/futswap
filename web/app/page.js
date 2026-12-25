@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { catalogo, cenas, clubes, miniatura, oferta, reais } from "./config";
-import Compositor from "./compositor";
+import { leAcesso, ouveAcesso } from "./api-cliente";
 import Perguntas from "./perguntas";
 import { Aparece, Botao, Carrossel, Clipe, Depoimentos, Escudos, Frases, Manchete, Numero, Online, Roda, Rodape, Secundario, Titulo, Topo, inclina, usePassou, useRolagemSuave } from "./pecas";
 
@@ -11,16 +11,6 @@ const perguntas = ["E se você entrasse em campo pelo seu time?", "E se você ma
 const CRIAR = "/planos?plano=avulso";
 const chamada = `Criar meu vídeo · ${reais(oferta.avulso.video)}`;
 const src = (id) => `/cenas/${id}.jpg`;
-
-// acesso guardado só neste navegador: é protótipo, não é controle de acesso
-const CHAVE = "futswap-acesso";
-const assina = (f) => { window.addEventListener(CHAVE, f); return () => window.removeEventListener(CHAVE, f); };
-function guardaAcesso(v) {
-  if (v) localStorage.setItem(CHAVE, "1");
-  else localStorage.removeItem(CHAVE);
-  window.dispatchEvent(new Event(CHAVE));
-  window.scrollTo({ top: 0, behavior: "instant" });
-}
 
 // alterna cena e time (7 e 6 não têm divisor comum, então a dupla não se repete)
 const mostruario = Array.from({ length: 20 }, (_, i) => `${clubes[i % 6][0]}/${catalogo[i % 7].id}`);
@@ -182,16 +172,16 @@ function GiraClubes() {
 }
 
 export default function Home() {
-  const liberado = useSyncExternalStore(assina, () => localStorage.getItem(CHAVE) === "1", () => false);
+  const liberado = useSyncExternalStore(ouveAcesso, leAcesso, () => false);
   useRolagemSuave();
-  const passou = usePassou(CRIAR, liberado);
+  const passou = usePassou(CRIAR);
 
   return (
     <MotionConfig reducedMotion="user">
-      <Topo atual="/" liberado={liberado} acao="Quero o FutSwap" planos="/planos" />
+      <Topo acao={liberado ? "Meu estúdio" : "Quero o FutSwap"} destino={liberado ? "/estudio" : "/planos"} />
 
       <main className="mx-auto max-w-[1400px] px-4 pt-[calc(92px+var(--sale-h))] pb-24 sm:px-6">
-        {liberado ? <Compositor onSair={() => guardaAcesso(false)} /> : (<>
+        <>
         <div className="capa">
           <Carrossel itens={vitrine} />
           <section className="capa-texto">
@@ -301,7 +291,7 @@ export default function Home() {
         </section>
 
         <Rodape frase="Uma foto sua, o seu time e um lance de craque." links={[["#cenas", "Exemplos"], ["/planos", "Passe Livre"], ["/planos?plano=avulso", "Lance Avulso"]]} />
-        </>)}
+        </>
       </main>
 
       {!liberado && passou && <aside className="barra-mobile" aria-label="Comprar"><Botao href={CRIAR} className="h-12 w-full text-[15px]">{chamada}</Botao></aside>}
