@@ -249,6 +249,8 @@ span:has(>.time){gap:8px}
 .compositor{margin-top:28px;padding:14px;border-radius:26px;background:var(--color-card);border:1px solid var(--color-line-2);box-shadow:0 20px 60px -20px #000;transition:border-color .2s,box-shadow .2s;text-align:left}
 .compositor:focus-within,.compositor.ouvindo{border-color:var(--color-brand);box-shadow:0 0 0 4px #16ad6626,0 20px 60px -20px #000}
 .compositor textarea{width:100%;resize:none;background:none;border:0;outline:0;color:var(--color-ink);font:inherit;font-size:18px;padding:6px}
+.aceite{margin-top:10px;font-size:12.5px;color:var(--color-ink-3)}
+.aceite a{text-decoration:underline}
 .acoes{display:flex;align-items:center;gap:8px}
 .redondo{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--color-hover);border:1px solid var(--color-line-2);cursor:pointer;overflow:hidden}
 .redondo img{width:100%;height:100%;object-fit:cover}

@@ -8,12 +8,18 @@ import { catalogo, clubes, miniatura, oferta } from "./config";
 import { Confete, ProximaCena } from "./depois";
 import { CopiaLink } from "./acesso";
 
-const TERMOS = "2026-12-23";
+const TERMOS = "2026-12-24"; // versão de /termos e /privacidade
 const PEDIDO = "futswap-pedido"; // pedido em andamento, para sobreviver a um recarregamento
 const VIDEOS = "futswap-videos"; // pedidos deste navegador, para rever enquanto a API os guarda
 const UM_DIA = 24 * 60 * 60 * 1000; // a API apaga o vídeo e a foto depois disso
 const TIME = "futswap-time"; // último time escolhido neste navegador
 const ideias = ["Estádio lotado à noite", "Chuva no gramado", "Comemorando muito"];
+// por que a geração parou, quando não foi uma falha comum
+const recusas = {
+  photo_no_face: "Não achamos um rosto nesta foto. Envie outra de frente, com o rosto bem visível.",
+  photo_minor: "A pessoa da foto parece ter menos de 18 anos, e só criamos vídeos de adultos. Se você tem 18 ou mais, tente outra foto.",
+  unsafe_result: "A imagem criada saiu fora das nossas regras e foi descartada. Você pode tentar de novo.",
+};
 const esperando = ["queued", "processing"];
 
 const leVideos = () => { try { return JSON.parse(localStorage.getItem(VIDEOS) || "[]").filter((v) => Date.now() - v.criado < UM_DIA); } catch { return []; } };
@@ -60,6 +66,7 @@ export default function Compositor({ onSair }) {
   const [erro, setErro] = useState("");
   const [avisa, setAvisa] = useState(false); // tocou em Criar faltando algo
   const mic = useRef(null);
+  const envio = useRef(null); // pedido sem resposta: tentar de novo repete o mesmo, não cria outro
   const voz = useSyncExternalStore(semAssinatura, temVoz, () => false);
   const atual = cenas.find((c) => c.slug === escolha) || cenas[0];
 
@@ -150,14 +157,20 @@ export default function Compositor({ onSair }) {
   const falta = !foto ? "Envie a sua foto no botão ＋." : "";
   const criar = (slug = atual.slug, detalhes = texto.trim()) => (falta ? setAvisa(true) : executa(async () => {
     await saldoTotal(true); // escolhe a carteira certa
-    const corpo = new FormData();
-    corpo.append("file", foto.arquivo);
-    const { uploadId } = await (await api("/uploads", { method: "POST", body: corpo })).json();
+    const mesmo = JSON.stringify([slug, time, detalhes, foto.url]);
+    if (envio.current?.mesmo !== mesmo) {
+      const corpo = new FormData();
+      corpo.append("file", foto.arquivo);
+      const { uploadId } = await (await api("/uploads", { method: "POST", body: corpo })).json();
+      envio.current = { mesmo, uploadId, chave: crypto.randomUUID() };
+    }
+    const { uploadId, chave } = envio.current;
     const r = await api("/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": chave },
       body: JSON.stringify({ experienceSlug: slug, inputs: { club: time, ...(detalhes && { text: detalhes }) }, uploadId, autoApprove: true, acceptedTermsVersion: TERMOS, consent: "photo_is_mine_adult" }),
-    });
+    }).catch((e) => { if (!e.semResposta) envio.current = null; throw e; });
+    envio.current = null;
     const { order, accessToken } = await r.json();
     const novo = { id: order.id, token: accessToken };
     localStorage.setItem(PEDIDO, JSON.stringify(novo));
@@ -231,12 +244,13 @@ export default function Compositor({ onSair }) {
             <div className="acoes">
               <label className="redondo" title="Sua foto">
                 {foto ? <img src={foto.url} alt="Sua foto" /> : "＋"}
-                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Enviar sua foto" onChange={(e) => e.target.files[0] && setFoto({ arquivo: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) })} />
               </label>
               {voz && <button className={`redondo ${ouvindo ? "ativo" : ""}`} onClick={ditar} aria-pressed={ouvindo} aria-label="Falar">🎤</button>}
               <button className="btn-shine gerar" disabled={!atual || ocupado} onClick={() => criar()}>{ocupado ? "Enviando…" : atual?.type === "video" ? "Gerar vídeo" : "Criar"}</button>
             </div>
           </div>
+          <p className="aceite">Ao gerar, você confirma que a foto é sua, que tem 18 anos ou mais e aceita os <a href="/termos" target="_blank">Termos</a> e a <a href="/privacidade" target="_blank">Privacidade</a>.</p>
           {avisa && falta && <p className="erro" role="alert">{falta}</p>}
           <div className="ideias">{ideias.map((i) => <button key={i} className="btn-shine-light" onClick={() => setTexto(i)}>{i}</button>)}</div>
           <p className="rotulo">Seu time</p>
@@ -276,11 +290,11 @@ export default function Compositor({ onSair }) {
           )}
           {status === "failed" && (
             <>
-              <p>Não deu certo desta vez. Seu crédito não foi gasto.</p>
+              <p>{recusas[estado.failure?.code] || "Não deu certo desta vez."} Seu crédito não foi gasto.</p>
               {estado.failure?.canRetry && <button className="btn-shine grande" disabled={ocupado} onClick={() => age("retry")}>Tentar de novo</button>}
             </>
           )}
-          {!rodando && !pronto && <button className="sair" disabled={ocupado} onClick={outro}>Começar outra</button>}
+          {!rodando && !pronto && <button className="sair" disabled={ocupado} onClick={() => { if (estado?.failure?.code?.startsWith("photo_")) setFoto(null); outro(); }}>Começar outra</button>}
         </div>
       )}
       {pronto && saldo && <ProximaCena key={pedido.id} feita={cenaDe(estado.experienceSlug)} time={time} creditos={saldo.credits} temFoto={!!foto} ocupado={ocupado} aoGerar={proxima} aoComprar={compraCena} />}

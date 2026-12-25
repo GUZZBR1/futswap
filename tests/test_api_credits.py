@@ -3,7 +3,7 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-from api import catalog, engine, library
+from api import catalog, engine, library, pedido
 from api.main import Settings, create_app
 from harness.contracts import Timings, WorkerResponse
 from tests.test_api_orders import KEY, bearer, order_body, send_upload, wait_status
@@ -189,3 +189,43 @@ def test_orders_run_in_parallel(tmp_path, monkeypatch):
         made = [order(c, grant(c, purchase=f"cs_test_{n}"), n, slug="gol-no-estadio").json() for n in range(3)]
         for m in made:
             assert wait_status(c, m["order"]["id"], m["accessToken"], {"ready", "failed"})["status"] == "ready"
+
+
+def test_delete_while_generating_returns_the_credit_once(client, monkeypatch):
+    inside, gate, real = threading.Event(), threading.Event(), engine.generate
+    monkeypatch.setattr(engine, "generate", lambda req: (inside.set(), gate.wait(15), real(req))[2])
+    wallet = grant(client, credits=1)
+    made = order(client, wallet, 1, slug="gol-no-estadio").json()
+    assert inside.wait(10) and balance(client, wallet)[0] == 0
+    client.delete(f"/v1/orders/{made['order']['id']}", headers=bearer(made["accessToken"]))
+    assert balance(client, wallet)[0] == 1
+    client.app.state.store.finish_failed(made["order"]["id"], report="{}")  # falha que chega depois não paga de novo
+    gate.set()
+    assert balance(client, wallet)[0] == 1
+
+
+def test_lost_response_recovers_the_same_order(client):
+    headers = {"X-Wallet-Token": grant(client), "Idempotency-Key": KEY.format("perdida")}
+    body = order_body(send_upload(client, headers=headers), slug="gol-no-estadio")
+    first, again = (client.post("/v1/orders", json=body, headers=headers) for _ in range(2))
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json()["accessToken"] == first.json()["accessToken"]
+
+
+def test_refused_photo_explains_and_cannot_be_retried(client, monkeypatch):
+    monkeypatch.setattr(engine, "generate", lambda req: fail(req).model_copy(update={"error": "recusado:menor"}))
+    wallet = grant(client)
+    made = order(client, wallet, 1).json()
+    done = wait_status(client, made["order"]["id"], made["accessToken"], {"failed"})
+    assert done["failure"] == {"code": "photo_minor", "canRetry": False}
+    assert balance(client, wallet) == (5, 15)
+
+
+def test_refused_text_is_not_charged(client, monkeypatch):
+    def refuse(scene, text):
+        raise pedido.Recusado
+
+    monkeypatch.setattr(pedido, "reescreve", refuse)
+    wallet = grant(client)
+    assert order(client, wallet, 1).status_code == 422
+    assert balance(client, wallet) == (5, 15)

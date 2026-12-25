@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { contato } from "../config";
+import Documento from "../documento";
 
 export const metadata = {
   title: "Política de reembolso | FutSwap",
@@ -17,22 +16,5 @@ const secoes = [
 ];
 
 export default function Reembolso() {
-  return (
-    <main className="mx-auto max-w-2xl px-4 py-16 sm:px-6">
-      <Link className="text-[14px] text-ink-2 underline" href="/">Voltar ao FutSwap</Link>
-      <h1 className="mt-6 font-semibold" style={{ fontSize: 34, lineHeight: 1.15 }}>Política de reembolso</h1>
-      {secoes.map(([titulo, texto]) => (
-        <section key={titulo} className="mt-8">
-          <h2 className="text-[20px] font-semibold">{titulo}</h2>
-          <p className="mt-2 text-[16px] leading-relaxed text-ink-2">{texto}</p>
-        </section>
-      ))}
-      <section className="mt-8">
-        <h2 className="text-[20px] font-semibold">Como pedir</h2>
-        <p className="mt-2 text-[16px] leading-relaxed text-ink-2">
-          {contato ? <>Fale com a gente em <b>{contato}</b> informando a data e o valor da compra.</> : "O canal de atendimento ainda está sendo definido."}
-        </p>
-      </section>
-    </main>
-  );
+  return <Documento titulo="Política de reembolso" secoes={secoes} fim={["Como pedir", "Informe a data e o valor da compra em:"]} />;
 }

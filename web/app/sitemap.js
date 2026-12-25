@@ -1,5 +1,5 @@
 import { SITE } from "./seo";
 
 export default function sitemap() {
-  return ["/", "/planos", "/reembolso"].map((caminho) => ({ url: SITE + caminho }));
+  return ["/", "/planos", "/reembolso", "/termos", "/privacidade"].map((caminho) => ({ url: SITE + caminho }));
 }

@@ -1,6 +1,7 @@
 import io
 import re
 
+import pytest
 from PIL import Image
 
 from harness.contracts import Asset, WorkerRequest
@@ -91,7 +92,7 @@ def test_phone_photo_is_rotated_and_output_size_is_fixed():
 
 
 def test_identity_describes_the_person_and_returns_the_most_similar(monkeypatch):
-    calls = []
+    calls, person = [], "The person is a man of about 30 with a clean-shaven face."
 
     def infer(prompt, images, seed, width, height):
         calls.append((prompt, seed))
@@ -102,9 +103,9 @@ def test_identity_describes_the_person_and_returns_the_most_similar(monkeypatch)
     payload = WorkerRequest(
         job_id="j1", kind="image", prompt="cena", assets=[png_asset()], seed=2, params={"identity": True},
     ).model_dump()
-    resp = run(infer, "qwen-2511", payload, load_s=0.0, cold=False, vram=lambda: None, describe=lambda photo: "Pessoa.")
+    resp = run(infer, "qwen-2511", payload, load_s=0.0, cold=False, vram=lambda: None, ask=lambda photo, question: '"gender": "man", "age": 30')
     assert resp.status == "ok"
-    assert calls == [("Pessoa. cena", 6), ("Pessoa. cena", 7), ("Pessoa. cena", 8)]
+    assert calls == [(f"{person} cena", seed) for seed in (6, 7, 8)]
 
 
 def test_most_similar_wins_and_photo_without_face_keeps_the_first(monkeypatch):
@@ -126,3 +127,24 @@ def test_facial_hair_comes_from_the_photo_and_never_goes_to_a_woman():
     assert "clean-shaven" in rosto.frase(man.replace("thick", "none"))
     assert "long" not in rosto.frase(man.replace('"beard": "none"', '"beard": "long"'))
     assert rosto.frase("não sei") == ""
+
+
+@pytest.mark.parametrize("answer, unsafe, reason", [
+    ('"gender": "man", "age": 12', "no", "recusado:menor"),
+    ('"gender": "man", "age": 30', "Yes.", "recusado:impropria"),
+])
+def test_refuses_minors_and_unsafe_results(monkeypatch, answer, unsafe, reason):
+    monkeypatch.setattr(rosto, "recorte", lambda photo: photo)
+    monkeypatch.setattr(rosto, "mais_parecida", lambda photo, results: results[0])
+    payload = WorkerRequest(job_id="j", kind="image", prompt="p", assets=[png_asset()], params={"identity": True}).model_dump()
+    resp = run(fake_infer, "qwen-2511", payload, load_s=0.0, cold=False, vram=lambda: None,
+               ask=lambda photo, question: answer if question == rosto.PERGUNTA else unsafe)
+    assert (resp.status, resp.error, resp.data) == ("error", reason, None)
+
+
+def test_photo_without_a_face_is_refused(monkeypatch):
+    from harness import score
+
+    monkeypatch.setattr(score, "faces", lambda image: [])
+    with pytest.raises(rosto.Recusa, match="sem_rosto"):
+        rosto.recorte(Image.new("RGB", (64, 64)))

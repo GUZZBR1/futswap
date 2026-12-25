@@ -13,7 +13,7 @@ from api import catalog, engine
 from api.main import Settings, create_app
 from api.store import Store
 
-TERMS = "2026-12-23"
+TERMS = "2026-12-24"
 KEY = "chave-{}"
 
 

@@ -28,6 +28,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 
 from api import catalog, engine, library, moderation, pedido
 from api.schemas import (
@@ -51,11 +52,16 @@ from harness.run import build_report, load_prices
 
 logger = logging.getLogger(__name__)
 
-TERMS_VERSION = "2026-12-23"
+register_heif_opener()  # fotos de iPhone em HEIC abrem como as outras
+
+TERMS_VERSION = "2026-12-24"  # a versão publicada em /termos e /privacidade
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 40_000_000
 MAX_ATTEMPTS = 3  # tentativa inicial e até duas novas
 UPLOAD_FORMATS = {"JPEG": ("image/jpeg", ".jpg"), "PNG": ("image/png", ".png"), "WEBP": ("image/webp", ".webp")}
+# O worker recusa a foto com "recusado:<motivo>"; o cliente vê o código e outra tentativa com a mesma foto não adianta.
+REFUSALS = {"menor": "photo_minor", "sem_rosto": "photo_no_face", "impropria": "unsafe_result"}
+FINAL_FAILURES = {"photo_minor", "photo_no_face"}
 
 router = APIRouter(prefix="/v1")
 
@@ -125,9 +131,10 @@ class Worker(threading.Thread):
             provenance_id=order_id,
         )
         slug, text = job["experience_slug"], job["inputs_text"]
-        extra = pedido.reescreve(catalog.build_prompt(slug, None), text)
+        extra = pedido.Pedido(*json.loads(job["rewrite"])) if job["rewrite"] else None
+        if extra or engine.mode() != "fake":  # o texto cru do cliente nunca chega ao modelo real
+            text = extra.image if extra else None
         if job["stage"] == "preview":
-            text = (extra and extra.image) or text
             req = catalog.build_preview_request(order_id, slug, text, person, job.get("club"))
             req.seed = job["attempts"] - 1  # cada nova prévia sai diferente
         else:
@@ -140,7 +147,8 @@ class Worker(threading.Thread):
         resp = engine.generate(req)
         report = build_report(req, resp, time.perf_counter() - started, load_prices()).model_dump_json()
         if resp.status != "ok" or resp.data is None or resp.mime is None:
-            self.store.finish_failed(order_id, report=report)
+            reason = (resp.error or "").removeprefix("recusado:")
+            self.store.finish_failed(order_id, report=report, code=REFUSALS.get(reason, "generation_failed"))
             return
         if resp.mime.startswith("image/"):
             Image.open(io.BytesIO(resp.data)).verify()  # bytes que não abrem não podem virar resultado
@@ -277,16 +285,16 @@ def _clean_photo(data: bytes) -> tuple[bytes, str, int, int]:
     except Image.DecompressionBombError:
         raise HTTPException(413, "Imagem com resolução demais.")
     except Exception:  # Pillow não reconhece o conteúdo
-        raise HTTPException(422, "Arquivo não é uma imagem JPEG, PNG ou WebP.")
-    if img.format not in UPLOAD_FORMATS:
-        raise HTTPException(422, "Arquivo não é uma imagem JPEG, PNG ou WebP.")
+        raise HTTPException(422, "Arquivo não é uma imagem JPEG, PNG, WebP ou HEIC.")
+    if img.format not in (*UPLOAD_FORMATS, "HEIF"):
+        raise HTTPException(422, "Arquivo não é uma imagem JPEG, PNG, WebP ou HEIC.")
     if img.width * img.height > MAX_PIXELS:
         raise HTTPException(413, "Imagem com resolução demais.")
     try:
         img.load()
     except Exception:
         raise HTTPException(422, "Imagem corrompida.")
-    fmt = img.format
+    fmt = "JPEG" if img.format == "HEIF" else img.format
     rgb = ImageOps.exif_transpose(img).convert("RGB")
     out = io.BytesIO()
     rgb.save(out, format=fmt, **({"quality": 95} if fmt == "JPEG" else {}))
@@ -328,6 +336,10 @@ def _require_grant_key(request: Request, given: str) -> str:
 def _purchase_token(key: str, purchase_id: str) -> str:
     """Determinístico: webhook e retorno do pagamento recebem o mesmo token para a mesma compra."""
     return hmac.new(key.encode(), purchase_id.encode(), hashlib.sha256).hexdigest()
+
+
+def _order_token(key: str, order_id: str) -> str:
+    return hmac.new(key.encode(), f"pedido:{order_id}".encode(), hashlib.sha256).hexdigest()
 
 
 def _wallet_out(wallet: dict[str, Any], token: str | None = None) -> WalletOut:
@@ -398,7 +410,7 @@ def _order_out(row: dict[str, Any]) -> OrderOut:
         )
     failure = None
     if row["status"] == "failed":
-        failure = FailureOut(code=row["failure_code"], can_retry=row["attempts"] < MAX_ATTEMPTS)
+        failure = FailureOut(code=row["failure_code"], can_retry=row["attempts"] < MAX_ATTEMPTS and row["failure_code"] not in FINAL_FAILURES)
     preview_url, remaining = None, None
     if row["status"] == "preview_ready":
         preview_url = f"/v1/orders/{row['id']}/preview"
@@ -440,7 +452,10 @@ def create_order(
         if replay["request_hash"] != fingerprint or replay["wallet_id"] != _wallet_id(request):
             raise HTTPException(409, "Chave de idempotência já usada com outro pedido.")
         response.status_code = 200
-        return {"order": _order_out(replay)}
+        # a resposta do primeiro envio pode ter se perdido: a mesma carteira recebe o mesmo token
+        token = _order_token(settings.grant_key, replay["id"]) if replay["wallet_id"] and settings.grant_key else ""
+        same = hmac.compare_digest(_hash_token(token), replay["token_hash"])
+        return {"order": _order_out(replay), **({"accessToken": token} if same else {})}
 
     experience = catalog.EXPERIENCES.get(body.experience_slug)
     if experience is None:
@@ -468,9 +483,15 @@ def create_order(
     wallet_id = _wallet_id(request)
     if upload["wallet_id"] and upload["wallet_id"] != wallet_id:
         raise HTTPException(422, "Foto não encontrada ou expirada. Envie a foto de novo.")
+    try:
+        rewrite = pedido.reescreve(catalog.build_prompt(body.experience_slug, None), text or None)
+    except pedido.Recusado:
+        raise HTTPException(422, "Não geramos isso. Tire dos detalhes nudez, violência, crianças e pessoas famosas.")
+    except pedido.Indisponivel:
+        raise HTTPException(503, "Não conseguimos conferir os detalhes agora. Tente de novo ou envie sem eles.")
     stage = "preview" if experience.type == "video" else "final"
     order_id = uuid.uuid4().hex
-    token = secrets.token_urlsafe(32)
+    token = _order_token(settings.grant_key, order_id) if settings.grant_key else secrets.token_urlsafe(32)
     t = now()
     reason = store.create_order(
         {
@@ -480,7 +501,7 @@ def create_order(
             "accepted_at": t, "consent": body.consent, "club": club, "photo_sha256": upload["sha256"], "token_hash": _hash_token(token),
             "created_at": t, "updated_at": t, "expires_at": later(t),
             "wallet_id": wallet_id, "stage": stage, "photo": int(experience.type != "video"),
-            "auto_approve": int(body.auto_approve),
+            "auto_approve": int(body.auto_approve), "rewrite": json.dumps(rewrite) if rewrite else None,
         },
         day=t[:10],
         max_daily=settings.max_daily_jobs,

@@ -4,7 +4,9 @@ export const COMPRA = "futswap-compra"; // id da sessão paga que ainda não vir
 
 const TODAS = "futswap-carteiras"; // cada compra é uma carteira; comprar de novo não pode perder a anterior
 
-const carteiras = () => [...new Set([localStorage.getItem(CARTEIRA), ...JSON.parse(localStorage.getItem(TODAS) || "[]")].filter(Boolean))];
+// valor estragado no navegador não pode travar o estúdio de quem já pagou
+const guardadas = () => { try { const l = JSON.parse(localStorage.getItem(TODAS) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+const carteiras = () => [...new Set([localStorage.getItem(CARTEIRA), ...guardadas()].filter(Boolean))];
 
 export function guardaCarteira(token) {
   localStorage.setItem(TODAS, JSON.stringify([...new Set([...carteiras(), token])]));
@@ -73,7 +75,7 @@ const cabecalhos = (token) => ({
 
 export async function api(caminho, { token, headers, ...opcoes } = {}) {
   const r = await fetch(`/v1${caminho}`, { ...opcoes, headers: { ...cabecalhos(token), ...headers } }).catch(() => null);
-  if (!r) throw new Error("Sem conexão.");
+  if (!r) throw Object.assign(new Error("Sem conexão. Tente de novo."), { semResposta: true });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "O estúdio está indisponível agora.");
   return r;
 }
